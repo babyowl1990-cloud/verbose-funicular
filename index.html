@@ -1,0 +1,3921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Forensics Suite</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="" />
+
+<style>
+:root {
+    --void: #07020d;
+    --panel: #0f0820;
+    --panel-2: #130a26;
+    --panel-edge: #1d1035;
+    --cyan: #05e6f0;
+    --magenta: #ff2a8f;
+    --purple: #9d4edd;
+    --yellow: #f9f002;
+    --green: #39ff14;
+    --text: #cdeaff;
+    --text-dim: #6b7a99;
+
+    /* Aliases so the batch EXIF tool's CSS (below) plugs into this palette unchanged */
+    --bg: var(--void);
+    --bg-grid: rgba(5, 230, 240, 0.055);
+    --border: var(--panel-edge);
+    --accent: var(--cyan);
+    --accent-soft: #7dfff2;
+    --safe: var(--green);
+    --warn: var(--yellow);
+    --flag: var(--magenta);
+    --muted: var(--text-dim);
+    --font-display: 'Orbitron', sans-serif;
+    --font-body: 'Rajdhani', 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+}
+
+* { box-sizing: border-box; }
+
+@keyframes scanlines {
+    from { background-position: 0 0; }
+    to { background-position: 0 40px; }
+}
+
+body {
+    margin: 0;
+    font-family: 'Share Tech Mono', monospace;
+    background: var(--void);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.15) 0px, rgba(0,0,0,0.15) 1px, transparent 2px, transparent 4px);
+    animation: scanlines 1s linear infinite;
+    z-index: 999;
+    opacity: 0.3;
+}
+
+/* --- Header --- */
+header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-edge);
+    padding: 0.7rem 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    flex-shrink: 0;
+}
+.logo-area { display: flex; align-items: center; gap: 0.6rem; }
+.logo-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 1rem;
+    color: var(--text);
+    text-shadow: 0 0 8px var(--cyan), 0 0 18px rgba(5,230,240,0.4);
+}
+.status-badge {
+    font-family: 'Orbitron', sans-serif;
+    background: rgba(5,230,240,0.08);
+    color: var(--cyan);
+    border: 1px solid rgba(5,230,240,0.35);
+    padding: 0.3rem 0.8rem;
+    border-radius: 9999px;
+    font-size: 0.65rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.status-badge.busy { color: var(--yellow); border-color: rgba(249,240,2,0.4); }
+.status-badge.done { color: var(--green); border-color: rgba(57,255,20,0.4); }
+
+/* --- Workspace --- */
+.workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.sidebar {
+    width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--panel-edge);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    flex-shrink: 0;
+}
+.sidebar-right { border-right: none; border-left: 1px solid var(--panel-edge); }
+
+.panel-section { padding: 1.1rem; border-bottom: 1px solid var(--panel-edge); }
+.panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 0.9rem;
+    text-shadow: 0 0 6px rgba(5,230,240,0.4);
+}
+.panel-title::before { content: "// "; color: var(--magenta); }
+
+.dropzone {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 2px dashed var(--cyan);
+    border-radius: 4px;
+    padding: 1.6rem 0.8rem;
+    text-align: center;
+    cursor: pointer;
+    background: rgba(5,230,240,0.04);
+    box-shadow: inset 0 0 20px rgba(5,230,240,0.06);
+    transition: all 0.2s ease;
+}
+.dropzone:hover { border-color: var(--magenta); color: var(--magenta); box-shadow: inset 0 0 25px rgba(255,42,143,0.08); }
+.dropzone-sub { color: var(--text-dim); font-size: 0.6rem; margin-top: 0.4rem; text-transform: none; letter-spacing: 0; }
+#file-input { display: none; }
+
+.control-group { margin-bottom: 1rem; }
+.control-group:last-child { margin-bottom: 0; }
+.control-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; }
+.control-label { font-size: 0.72rem; color: var(--text); }
+.range-value { font-size: 0.72rem; color: var(--cyan); font-family: 'Share Tech Mono', monospace; }
+
+select, input[type="range"] {
+    width: 100%;
+    background: var(--void);
+    border: 1px solid var(--panel-edge);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 0.4rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+}
+select:focus { outline: none; border-color: var(--cyan); }
+input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
+
+.checkbox-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.72rem; cursor: pointer; margin-bottom: 0.6rem; }
+.checkbox-row input { accent-color: var(--magenta); cursor: pointer; }
+
+.btn {
+    width: 100%;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 0.6rem;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.btn-outline { background: transparent; border: 1px solid var(--magenta); color: var(--magenta); box-shadow: 0 0 8px rgba(255,42,143,0.2); }
+.btn-outline:hover:not(:disabled) { background: var(--magenta); color: var(--void); box-shadow: 0 0 18px rgba(255,42,143,0.6); }
+.btn-primary { background: transparent; border: 1px solid var(--cyan); color: var(--cyan); margin-bottom: 0.5rem; box-shadow: 0 0 8px rgba(5,230,240,0.2); }
+.btn-primary:hover:not(:disabled) { background: var(--cyan); color: var(--void); box-shadow: 0 0 18px rgba(5,230,240,0.6); }
+.btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: var(--text-dim); color: var(--text-dim); box-shadow: none; }
+
+/* --- Main viewport --- */
+.main-viewport { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--panel-edge); flex-shrink: 0; overflow-x: auto; }
+.tab-btn {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 0.7rem 1.1rem;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--cyan); border-bottom-color: var(--cyan); text-shadow: 0 0 6px rgba(5,230,240,0.5); }
+
+.view-container { flex: 1; position: relative; background: #030109; overflow: hidden; }
+.view-pane {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+}
+.view-pane.active { display: flex; }
+.view-pane canvas { max-width: 100%; max-height: 100%; object-fit: contain; border: 1px solid var(--panel-edge); }
+.view-pane.empty { color: var(--text-dim); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+#lidarContainer { width: 100%; height: 100%; position: relative; }
+
+.canvas-overlay {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    background: rgba(15,8,32,0.88);
+    border: 1px solid var(--panel-edge);
+    padding: 0.6rem 0.8rem;
+    border-radius: 3px;
+    font-size: 0.68rem;
+    pointer-events: none;
+    max-width: 240px;
+}
+
+.nav-overlay {
+    position: absolute;
+    bottom: 1.2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15,8,32,0.92);
+    border: 1px solid var(--magenta);
+    padding: 0.5rem 1rem;
+    border-radius: 2rem;
+    font-size: 0.65rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    pointer-events: none;
+}
+.key-cap {
+    background: var(--void);
+    border: 1px solid var(--panel-edge);
+    border-bottom-width: 2px;
+    padding: 0.1rem 0.35rem;
+    border-radius: 2px;
+    font-weight: bold;
+}
+.hidden { display: none !important; }
+
+/* --- Metadata lists --- */
+.meta-list { list-style: none; margin: 0; padding: 0; font-size: 0.7rem; }
+.meta-item { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+.meta-label { color: var(--text-dim); }
+.meta-value { color: var(--green); text-align: right; word-break: break-all; }
+.meta-value.warn { color: var(--yellow); }
+.meta-value.flag { color: var(--magenta); }
+.meta-value.absent { color: var(--text-dim); font-style: italic; }
+
+.verdict-box { text-align: center; padding: 0.4rem 0 0.9rem; }
+.verdict-label { font-family: 'Orbitron', sans-serif; font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.verdict-value { font-family: 'Orbitron', sans-serif; font-size: 1.15rem; font-weight: 700; margin: 0.3rem 0; }
+.verdict-score { font-size: 0.85rem; color: var(--text-dim); }
+.flag-list { font-size: 0.68rem; line-height: 1.6; }
+
+/* --- Toast --- */
+.toast {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    background: var(--panel);
+    border-left: 3px solid var(--cyan);
+    border-radius: 3px;
+    padding: 0.8rem 1.2rem;
+    font-size: 0.75rem;
+    z-index: 1000;
+    transform: translateY(150%);
+    transition: transform 0.3s cubic-bezier(0.16,1,0.3,1);
+    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+}
+.toast.show { transform: translateY(0); }
+
+/* --- Reference sections below the app viewport --- */
+.reference-scroll { overflow-y: auto; }
+.section-title {
+    margin: 32px auto 0;
+    width: 92%;
+    max-width: 1200px;
+    text-align: left;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    border-top: 1px solid var(--panel-edge);
+    padding-top: 18px;
+    text-shadow: 0 0 6px rgba(5,230,240,0.5);
+}
+.section-title::before { content: "// "; color: var(--magenta); }
+.ref-note { width: 92%; max-width: 1200px; margin: 10px auto 14px; font-size: 11px; color: var(--text-dim); font-style: italic; }
+.info-grid { width: 92%; max-width: 1200px; margin: 0 auto 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.info-card {
+    background: rgba(5,2,14,0.5);
+    border: 1px solid var(--panel-edge);
+    border-radius: 4px;
+    padding: 14px 16px;
+    position: relative;
+}
+.info-card::before, .info-card::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--purple); border-style: solid; }
+.info-card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.info-card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.info-card h4 { margin: 0 0 6px; font-family: 'Orbitron', sans-serif; font-size: 12.5px; letter-spacing: 0.04em; color: var(--cyan); text-transform: uppercase; }
+.info-card p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text); }
+.tag { display: inline-block; font-family: 'Orbitron', sans-serif; font-size: 8.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; margin-left: 8px; vertical-align: middle; }
+.tag-live { color: var(--green); border: 1px solid var(--green); }
+.tag-ref { color: var(--text-dim); border: 1px solid var(--text-dim); }
+.scroll-hint { text-align: center; font-size: 10px; color: var(--text-dim); padding: 6px 0 26px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* --- Mode switcher (shared top bar) --- */
+.mode-switch { display: flex; gap: 6px; }
+.mode-switch button {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.62rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: transparent;
+    border: 1px solid var(--panel-edge);
+    color: var(--text-dim);
+    padding: 0.4rem 0.7rem;
+    border-radius: 3px;
+    cursor: pointer;
+}
+.mode-switch button:hover { color: var(--text); border-color: var(--cyan); }
+.mode-switch button.active { color: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 8px rgba(5,230,240,0.25); }
+.mode-panel.hidden { display: none !important; }
+
+/* ============================================================
+   Batch EXIF Search mode — CSS below is the batch tool's own
+   stylesheet, scoped to #mode-batch and re-pointed at the shared
+   palette via the --bg/--accent/--safe/etc aliases above.
+   ============================================================ */
+:root {
+    --bg: #05080a;
+    --bg-grid: rgba(0, 229, 255, 0.055);
+    --panel: #0a1519;
+    --panel-2: #0d1c21;
+    --border: #123339;
+    --text: #d8fbf3;
+    --muted: #4f7d84;
+    --accent: #00e5ff;
+    --accent-soft: #7dfff2;
+    --safe: #39ff9d;
+    --warn: #ffb020;
+    --flag: #ff2e6d;
+    --font-display: 'Orbitron', sans-serif;
+    --font-body: 'Rajdhani', 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+}
+* { box-sizing: border-box; }
+#mode-batch {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-family: var(--font-body);
+    font-size: 1.05rem;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 24px 16px 64px;
+    position: relative;
+    letter-spacing: 0.01em;
+}
+#mode-batch::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 44px 44px;
+}
+#mode-batch::after {
+    content: "";
+    position: fixed;
+    left: 0; right: 0; height: 140px; top: -140px;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, rgba(0, 229, 255, 0.055), transparent);
+    animation: scan-sweep 10s linear infinite;
+}
+@keyframes scan-sweep {
+    0% { top: -140px; }
+    100% { top: 100vh; }
+}
+@keyframes cursor-blink {
+    0%, 45% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+}
+.wrap { max-width: 1100px; margin: 0 auto; position: relative; z-index: 1; }
+#mode-batch header { text-align: center; margin-bottom: 28px; }
+#mode-batch header .eyebrow {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+    opacity: 0.75;
+    margin: 0 0 8px;
+}
+#mode-batch header h1 {
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 1.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 0 0 8px;
+    color: var(--accent-soft);
+    text-shadow: 0 0 6px rgba(0, 229, 255, 0.55), 0 0 22px rgba(0, 229, 255, 0.25);
+}
+#mode-batch header h1 .cursor { animation: cursor-blink 1.1s step-end infinite; color: var(--flag); }
+#mode-batch header p { color: var(--muted); margin: 0; font-size: 0.9rem; }
+
+.drop-zone {
+    border: 2px dashed var(--accent);
+    padding: 32px 20px;
+    margin: 20px 0;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    text-align: center;
+    font-family: var(--font-body);
+    box-shadow: 0 0 0 rgba(0, 229, 255, 0);
+    animation: dropzone-pulse 3.2s ease-in-out infinite;
+}
+@keyframes dropzone-pulse {
+    0%, 100% { box-shadow: inset 0 0 14px rgba(0, 229, 255, 0.03); }
+    50% { box-shadow: inset 0 0 22px rgba(0, 229, 255, 0.12); }
+}
+.drop-zone.dragover { background: var(--panel); border-color: var(--accent-soft); animation: none; box-shadow: inset 0 0 26px rgba(0, 229, 255, 0.22); }
+.drop-zone small { display: block; color: var(--muted); margin-top: 6px; font-family: var(--font-mono); }
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.toolbar input[type="text"] {
+    flex: 1 1 220px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 0.95rem;
+    font-family: var(--font-mono);
+}
+.toolbar input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toolbar select, .toolbar button {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    font-family: var(--font-body);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+}
+.toolbar > button::before { content: "["; margin-right: 5px; color: var(--muted); }
+.toolbar > button::after { content: "]"; margin-left: 5px; color: var(--muted); }
+.toolbar button:hover, .toolbar select:hover { border-color: var(--accent); color: var(--accent-soft); box-shadow: 0 0 8px rgba(0, 229, 255, 0.18); }
+.toolbar button:focus-visible, .toolbar select:focus-visible, .drop-zone:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.toolbar .spacer { flex: 1 1 auto; }
+
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.chip {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 3px;
+    font-size: 0.78rem;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    user-select: none;
+}
+.chip.active { border-color: var(--accent); color: var(--accent-soft); background: #062226; box-shadow: 0 0 8px rgba(0, 229, 255, 0.25); }
+
+.count-line { color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; font-family: var(--font-mono); }
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+}
+.card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+.card::before, .card::after {
+    content: "";
+    position: absolute;
+    top: 7px;
+    width: 12px; height: 12px;
+    border-top: 2px solid var(--accent);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+    filter: drop-shadow(0 0 3px rgba(0, 229, 255, 0.7));
+}
+.card::before { left: 7px; border-left: 2px solid var(--accent); }
+.card::after { right: 7px; border-right: 2px solid var(--accent); }
+.card:hover, .card:focus-visible {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.18);
+}
+.card:hover::before, .card:hover::after, .card:focus-visible::before, .card:focus-visible::after { opacity: 1; }
+.card .thumb {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: #000;
+    display: block;
+}
+.card .meta { padding: 10px 12px; font-size: 0.82rem; }
+.card .fname {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+}
+.card .sub { color: var(--muted); font-size: 0.78rem; margin-bottom: 6px; }
+.card .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge {
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    font-size: 0.68rem;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.3);
+}
+.badge.safe { color: var(--safe); border-color: rgba(57, 255, 157, 0.35); text-shadow: 0 0 6px rgba(57, 255, 157, 0.4); }
+.badge.warn { color: var(--warn); border-color: rgba(255, 176, 32, 0.35); text-shadow: 0 0 6px rgba(255, 176, 32, 0.35); }
+.badge.flag { color: var(--flag); border-color: rgba(255, 46, 109, 0.4); text-shadow: 0 0 6px rgba(255, 46, 109, 0.4); }
+
+.empty-state {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px 20px;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-family: var(--font-mono);
+}
+
+/* Map view */
+.map-container {
+    height: 560px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--panel);
+    box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.06), inset 0 0 30px rgba(0, 229, 255, 0.05);
+}
+.map-container .leaflet-popup-content-wrapper {
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+}
+.map-container .leaflet-popup-tip { background: var(--panel); }
+.map-popup { font-size: 0.85rem; font-family: var(--font-body); }
+.map-popup img {
+    width: 100%;
+    max-width: 200px;
+    border-radius: 3px;
+    margin-bottom: 6px;
+    display: block;
+}
+.map-popup .fname { font-family: var(--font-mono); font-weight: 600; margin-bottom: 2px; word-break: break-all; }
+.map-popup button {
+    margin-top: 6px;
+    background: var(--accent);
+    border: none;
+    color: var(--bg);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+.view-toggle { display: flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.view-toggle button {
+    background: var(--panel);
+    border: none;
+    border-radius: 0;
+    color: var(--muted);
+}
+.view-toggle button.active { background: #062226; color: var(--accent-soft); box-shadow: inset 0 0 8px rgba(0, 229, 255, 0.2); }
+
+/* Strip & download */
+.strip-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--accent-soft);
+    padding: 8px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-family: var(--font-body);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-right: 8px;
+}
+.strip-btn::before { content: "["; margin-right: 5px; color: var(--muted); }
+.strip-btn::after { content: "]"; margin-left: 5px; color: var(--muted); }
+.strip-btn:hover { border-color: var(--accent); box-shadow: 0 0 8px rgba(0, 229, 255, 0.18); }
+.strip-btn:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+.strip-status { font-size: 0.8rem; color: var(--muted); margin-top: 8px; min-height: 1.2em; font-family: var(--font-mono); }
+
+/* Detail modal */
+.overlay {
+    position: fixed; inset: 0;
+    background: rgba(2, 8, 10, 0.85);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+    overflow-y: auto;
+    z-index: 10;
+}
+.overlay.open { display: flex; }
+.modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    max-width: 720px;
+    width: 100%;
+    padding: 24px;
+    position: relative;
+    box-shadow: 0 0 40px rgba(0, 229, 255, 0.06);
+}
+.modal::before, .modal::after {
+    content: "";
+    position: absolute;
+    width: 18px; height: 18px;
+    border: 2px solid var(--accent);
+    filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.6));
+    pointer-events: none;
+}
+.modal::before { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+.modal::after { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+.modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.modal-head h3 { margin: 0; font-size: 1.1rem; font-family: var(--font-mono); word-break: break-all; color: var(--accent-soft); }
+.modal-head button {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 4px;
+    padding: 6px 10px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.modal-head button:hover { color: var(--text); border-color: var(--accent); }
+.modal img.preview {
+    width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    border-radius: 3px;
+    background: #000;
+    margin-bottom: 14px;
+}
+.modal .summary-box { margin-bottom: 14px; line-height: 1.8; font-size: 0.92rem; }
+.modal .raw-toggle {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--accent-soft);
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-family: var(--font-body);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 10px;
+}
+.modal .raw-toggle::before { content: "["; margin-right: 5px; color: var(--muted); }
+.modal .raw-toggle::after { content: "]"; margin-left: 5px; color: var(--muted); }
+.modal .raw-toggle:hover { border-color: var(--accent); box-shadow: 0 0 8px rgba(0, 229, 255, 0.18); }
+.modal .raw-box {
+    display: none;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    max-height: 260px;
+    overflow-y: auto;
+    line-height: 1.6;
+}
+.modal .raw-box.open { display: block; }
+
+.flag-text { color: var(--flag); text-shadow: 0 0 6px rgba(255, 46, 109, 0.35); }
+.safe-text { color: var(--safe); text-shadow: 0 0 6px rgba(57, 255, 157, 0.3); }
+.warn-text { color: var(--warn); text-shadow: 0 0 6px rgba(255, 176, 32, 0.3); }
+
+#mode-batch a { color: var(--accent-soft); }
+
+/* Marker cluster theming to match the neon aesthetic */
+.marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+    background-color: rgba(0, 229, 255, 0.18);
+}
+.marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+    background-color: rgba(0, 229, 255, 0.45);
+    color: #05080a;
+    font-family: var(--font-mono);
+    font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div style="display:flex; flex-direction:column; height:100vh; overflow:hidden;">
+
+<header>
+    <div class="logo-area">
+        <span class="logo-title">🧠 Digital Forensics Suite</span>
+    </div>
+    <div class="mode-switch">
+        <button id="modeForensicsBtn" class="active">🔬 Single-Image Forensics</button>
+        <button id="modeBatchBtn">🗂 Batch EXIF Search</button>
+    </div>
+    <div id="processingStatus" class="status-badge">System Ready</div>
+</header>
+
+<div id="mode-forensics" class="mode-panel" style="display:flex; flex-direction:column; flex:1; min-height:0; overflow-y:auto;">
+
+<div class="workspace" style="min-height: 620px;">
+
+    <!-- Left sidebar: intake + 3D controls -->
+    <aside class="sidebar">
+        <div class="panel-section">
+            <div class="panel-title">Evidence Intake</div>
+            <div class="dropzone" id="dropZone">
+                Drop image or click
+                <div class="dropzone-sub">PNG, JPG, WEBP</div>
+                <input type="file" id="fileInput" accept="image/*">
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Forensic Lens Settings</div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">ELA resave quality</span><span class="range-value" id="val-elaQuality">70%</span></div>
+                <input type="range" id="elaQuality" min="50" max="98" step="1" value="70">
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">ELA error scale</span><span class="range-value" id="val-elaScale">10x</span></div>
+                <input type="range" id="elaScale" min="2" max="30" step="1" value="10">
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">Edge lens mode</span></div>
+                <select id="edgeMode">
+                    <option value="sobel">Sobel Edge Matrix</option>
+                    <option value="luminance">Luminance Isolation</option>
+                </select>
+            </div>
+            <div class="control-group" id="group-sobel-threshold">
+                <div class="control-row"><span class="control-label">Sobel edge cutoff</span><span class="range-value" id="val-sobelThreshold">50</span></div>
+                <input type="range" id="sobelThreshold" min="10" max="150" step="5" value="50">
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">3D Reconstruction</div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">View mode</span></div>
+                <select id="renderMode">
+                    <option value="points">Point Cloud</option>
+                    <option value="mesh">Textured Mesh</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">Point size</span><span class="range-value" id="val-pointSize">2.0</span></div>
+                <input type="range" id="pointSize" min="1" max="6" step="0.5" value="2">
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">Depth scale</span><span class="range-value" id="val-depthScale">150</span></div>
+                <input type="range" id="depthScale" min="10" max="400" step="10" value="150">
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">Density</span><span class="range-value" id="val-density">3</span></div>
+                <input type="range" id="density" min="1" max="8" step="1" value="3">
+            </div>
+            <div class="control-group">
+                <div class="control-row"><span class="control-label">Smoothing</span><span class="range-value" id="val-smoothing">1</span></div>
+                <input type="range" id="smoothing" min="0" max="4" step="1" value="1">
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Render Features</div>
+            <label class="checkbox-row"><input type="checkbox" id="monoMode"> Mono LiDAR Simulation (green)</label>
+            <label class="checkbox-row"><input type="checkbox" id="autoRotate" checked> Auto-rotate viewport camera</label>
+            <button class="btn btn-outline" id="flyModeBtn" disabled>🎮 Enter Fly Mode (WASD)</button>
+        </div>
+    </aside>
+
+    <!-- Center: tabbed viewport -->
+    <main class="main-viewport">
+        <div class="tabs">
+            <button class="tab-btn active" data-target="source">📷 Source</button>
+            <button class="tab-btn" data-target="ela">🔥 ELA</button>
+            <button class="tab-btn" data-target="noise">📡 Noise</button>
+            <button class="tab-btn" data-target="edges">🧿 Edges</button>
+            <button class="tab-btn" data-target="depth">🗺 Depth Map</button>
+            <button class="tab-btn" data-target="lidar">🌐 LiDAR / 3D</button>
+        </div>
+        <div class="view-container">
+            <div class="view-pane active empty" data-pane="source" id="pane-source">Drop an image to begin analysis...</div>
+            <div class="view-pane" data-pane="ela" id="pane-ela"><canvas id="ela"></canvas></div>
+            <div class="view-pane" data-pane="noise" id="pane-noise"><canvas id="noise"></canvas></div>
+            <div class="view-pane" data-pane="edges" id="pane-edges"><canvas id="edges"></canvas></div>
+            <div class="view-pane" data-pane="depth" id="pane-depth"><canvas id="depth"></canvas></div>
+            <div class="view-pane" data-pane="lidar" id="pane-lidar">
+                <div id="lidarContainer">
+                    <div class="canvas-overlay" id="telemetryBox" style="display:none;">
+                        <div style="color: var(--cyan); font-weight:bold; margin-bottom:0.2rem;">Spatial Telemetry</div>
+                        <div>Vertices: <span id="telemetryCount">0</span></div>
+                    </div>
+                    <div class="nav-overlay hidden" id="flyOverlay">
+                        <span><span class="key-cap">W</span><span class="key-cap">A</span><span class="key-cap">S</span><span class="key-cap">D</span> Move</span>
+                        <span><span class="key-cap">Space</span>/<span class="key-cap">Shift</span> Up/Down</span>
+                        <span><span class="key-cap">Esc</span> Exit</span>
+                    </div>
+                </div>
+            </div>
+            <canvas id="original" class="hidden"></canvas>
+        </div>
+    </main>
+
+    <!-- Right sidebar: verdict + metadata + export -->
+    <aside class="sidebar sidebar-right">
+        <div class="panel-section">
+            <div class="panel-title">Real-time Channel Histogram</div>
+            <canvas id="histogram" width="256" height="120" style="width:100%; height:120px; background:#070a14; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+            <div style="display:flex; gap:0.7rem; margin-top:0.4rem; font-size:0.65rem; color:var(--text-dim);">
+                <span style="color:#ef4444;">■ Red</span><span style="color:var(--green);">■ Green</span><span style="color:var(--cyan);">■ Blue</span>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Forensic Verdict</div>
+            <div class="verdict-box">
+                <div class="verdict-label">Awaiting Analysis</div>
+                <div class="verdict-value" id="verdictValue" style="color: var(--text-dim);">—</div>
+                <div class="verdict-score" id="verdictScore"></div>
+            </div>
+            <div class="flag-list" id="flagList"></div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">Extracted EXIF Data</div>
+            <ul class="meta-list" id="exifMatrix">
+                <li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No file loaded</span></li>
+            </ul>
+        </div>
+
+        <div class="panel-section" style="margin-top: auto;">
+            <div class="panel-title">Evidence Export</div>
+            <button class="btn btn-primary" id="exportGlbBtn" disabled>⬇ Export GLB Model</button>
+            <button class="btn btn-outline" id="exportPlyBtn" disabled>⬇ Export PLY Point Cloud</button>
+        </div>
+    </aside>
+</div>
+
+<!-- Reference sections -->
+<div class="section-title">Core Analysis Techniques</div>
+<div class="ref-note">Green tags run live in this build. Grey tags are standard techniques in the field, shown here for reference — this tool doesn't implement them.</div>
+<div class="info-grid">
+    <div class="info-card">
+        <h4>Error Level Analysis<span class="tag tag-live">Live</span></h4>
+        <p>Recompresses the image at a fixed JPEG quality and diffs it against the original. Regions that were pasted in or re-saved at a different quality level "light up" differently, since they carry a different compression history.</p>
+    </div>
+    <div class="info-card">
+        <h4>Noise Fingerprinting<span class="tag tag-live">Live</span></h4>
+        <p>Isolates high-frequency pixel noise across the frame. Real sensor noise is fairly uniform; a spliced or AI-generated region often has a visibly different noise texture or none at all.</p>
+    </div>
+    <div class="info-card">
+        <h4>Metadata / EXIF Audit<span class="tag tag-live">Live</span></h4>
+        <p>Checks for camera make/model, capture timestamp, and editing-software tags. Missing camera data plus the presence of an editor tag (Photoshop, GIMP, etc.) is a classic stripped-or-reprocessed signature.</p>
+    </div>
+    <div class="info-card">
+        <h4>Depth / Perspective Heuristic<span class="tag tag-live">Live</span></h4>
+        <p>Estimates relative depth from edge strength, brightness, and vertical position to build a rough 3D reconstruction. Useful for spotting inconsistent perspective, not a real depth sensor reading.</p>
+    </div>
+    <div class="info-card">
+        <h4>Clone / Copy-Move Detection<span class="tag tag-ref">Reference</span></h4>
+        <p>Searches the image for duplicated regions using block-matching or keypoint algorithms. A standard companion to ELA in professional workflows.</p>
+    </div>
+    <div class="info-card">
+        <h4>JPEG Ghosts<span class="tag tag-ref">Reference</span></h4>
+        <p>Re-saves the image at a range of JPEG qualities and looks for a region matching a different quality level than the rest — a sign it was compressed separately before being merged in.</p>
+    </div>
+    <div class="info-card">
+        <h4>PRNU / Sensor Noise Attribution<span class="tag tag-ref">Reference</span></h4>
+        <p>Extracts the photo-response non-uniformity pattern left by a specific camera sensor, letting investigators match an image to the exact device that took it.</p>
+    </div>
+    <div class="info-card">
+        <h4>Lighting & Shadow Consistency<span class="tag tag-ref">Reference</span></h4>
+        <p>Checks whether shadows, highlights, and reflections agree on a single light-source direction — a common tell when a subject has been composited in.</p>
+    </div>
+</div>
+
+<div class="section-title">Common Investigative Tools</div>
+<div class="ref-note">Widely used software in image forensics and open-source verification work, shown here as field reference.</div>
+<div class="info-grid">
+    <div class="info-card"><h4>FotoForensics</h4><p>Free web-based ELA tool created by Dr. Neal Krawetz; one of the most widely cited starting points for spotting recompression artifacts.</p></div>
+    <div class="info-card"><h4>Forensically (29a.ch)</h4><p>Browser-based suite bundling ELA, clone detection, noise analysis, and metadata inspection — a close open-source cousin to a tool like this one.</p></div>
+    <div class="info-card"><h4>ExifTool</h4><p>Phil Harvey's command-line library for reading and writing metadata across nearly every image, video, and document format — the de facto standard for metadata work.</p></div>
+    <div class="info-card"><h4>Amped Authenticate</h4><p>Commercial forensic suite built for law-enforcement and legal chain-of-custody work, combining many of these techniques with court-ready reporting.</p></div>
+    <div class="info-card"><h4>InVID-WeVerify</h4><p>Browser extension built for journalists to verify images and video pulled from social media — reverse image search, keyframe extraction, and metadata checks.</p></div>
+    <div class="info-card"><h4>JPEGsnoop</h4><p>Inspects the low-level structure of a JPEG file (quantization tables, encoder signature) to infer what software last touched it.</p></div>
+    <div class="info-card"><h4>Ghiro</h4><p>Open-source, self-hosted image forensics platform for batch-processing large sets of images with automated metadata, ELA, and hash-based reporting.</p></div>
+</div>
+<div class="scroll-hint">— end of reference —</div>
+
+</div>
+<!-- /mode-forensics -->
+
+<div id="mode-batch" class="mode-panel hidden">
+<div class="wrap">
+<header>
+    <p class="eyebrow">root@localhost:~$ ./exif_search --batch --local-only</p>
+    <h1>EXIF_SEARCH<span class="cursor">_</span></h1>
+    <p>Drop in a batch of photos, then search and filter their metadata. Everything runs locally in your browser — nothing is uploaded anywhere.</p>
+</header>
+
+<div class="drop-zone" id="batchDropZone" tabindex="0" role="button" aria-label="Add images">
+    Drop images here or click to choose files
+    <small>Supports batches — JPEG/PNG/WEBP/HEIC. HEIC previews are converted client-side; nothing leaves your browser.</small>
+</div>
+
+<div class="toolbar">
+    <input type="text" id="searchInput" placeholder="Search filename, camera, date, GPS, software, any tag…" aria-label="Search metadata">
+    <select id="sortSelect" aria-label="Sort by">
+        <option value="name-asc">Name (A–Z)</option>
+        <option value="name-desc">Name (Z–A)</option>
+        <option value="date-desc">Date taken (newest)</option>
+        <option value="date-asc">Date taken (oldest)</option>
+        <option value="camera-asc">Camera (A–Z)</option>
+    </select>
+    <div class="spacer"></div>
+    <div class="view-toggle" role="group" aria-label="View mode">
+        <button id="gridViewBtn" class="active" aria-pressed="true">🗂 Grid</button>
+        <button id="mapViewBtn" aria-pressed="false">🗺 Map</button>
+    </div>
+    <button id="stripAllBtn" title="Strip EXIF metadata from every visible image and download clean copies">🧹 Strip &amp; download all</button>
+    <button id="exportCsvBtn">Export CSV</button>
+    <button id="exportJsonBtn">Export JSON</button>
+    <button id="clearBtn">Clear all</button>
+</div>
+
+<div class="chips">
+    <div class="chip" data-filter="gps">📍 Has GPS</div>
+    <div class="chip" data-filter="edited">🛠 Edited/software tag</div>
+    <div class="chip" data-filter="noCamera">⚠️ No camera info</div>
+    <div class="chip" data-filter="hasCamera">📷 Has camera info</div>
+    <div class="chip" data-filter="duplicate">🧬 Possible duplicate</div>
+</div>
+
+<div class="count-line" id="countLine"></div>
+<div class="strip-status" id="stripStatus"></div>
+<div id="grid" class="grid"></div>
+<div id="mapContainer" class="map-container" style="display:none;"></div>
+<div id="emptyState" class="empty-state">No images yet — add some above to start searching their metadata.</div>
+</div>
+
+<div class="overlay" id="overlay">
+    <div class="modal">
+        <div class="modal-head">
+            <h3 id="modalTitle"></h3>
+            <button id="modalClose">Close ✕</button>
+        </div>
+        <img class="preview" id="modalImg" alt="">
+        <div class="summary-box" id="modalSummary"></div>
+        <button class="strip-btn" id="modalStripBtn">🧹 Strip metadata &amp; download</button>
+        <button class="raw-toggle" id="rawToggle">Show raw metadata</button>
+        <div class="raw-box" id="rawBox"></div>
+    </div>
+</div>
+</div>
+<!-- /mode-batch -->
+
+</div>
+<!-- /page shell -->
+
+<div id="toastNotif" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" crossorigin=""></script>
+
+<!-- Vendored EXIF.js — shared by both modes, replaces the separate CDN exif-js include -->
+<script>
+(function() {
+
+    var debug = false;
+
+    var root = this;
+
+    var EXIF = function(obj) {
+        if (obj instanceof EXIF) return obj;
+        if (!(this instanceof EXIF)) return new EXIF(obj);
+        this.EXIFwrapped = obj;
+    };
+
+    if (typeof exports !== 'undefined') {
+        if (typeof module !== 'undefined' && module.exports) {
+            exports = module.exports = EXIF;
+        }
+        exports.EXIF = EXIF;
+    } else {
+        root.EXIF = EXIF;
+    }
+
+    var ExifTags = EXIF.Tags = {
+
+        // version tags
+        0x9000 : "ExifVersion",             // EXIF version
+        0xA000 : "FlashpixVersion",         // Flashpix format version
+
+        // colorspace tags
+        0xA001 : "ColorSpace",              // Color space information tag
+
+        // image configuration
+        0xA002 : "PixelXDimension",         // Valid width of meaningful image
+        0xA003 : "PixelYDimension",         // Valid height of meaningful image
+        0x9101 : "ComponentsConfiguration", // Information about channels
+        0x9102 : "CompressedBitsPerPixel",  // Compressed bits per pixel
+
+        // user information
+        0x927C : "MakerNote",               // Any desired information written by the manufacturer
+        0x9286 : "UserComment",             // Comments by user
+
+        // related file
+        0xA004 : "RelatedSoundFile",        // Name of related sound file
+
+        // date and time
+        0x9003 : "DateTimeOriginal",        // Date and time when the original image was generated
+        0x9004 : "DateTimeDigitized",       // Date and time when the image was stored digitally
+        0x9290 : "SubsecTime",              // Fractions of seconds for DateTime
+        0x9291 : "SubsecTimeOriginal",      // Fractions of seconds for DateTimeOriginal
+        0x9292 : "SubsecTimeDigitized",     // Fractions of seconds for DateTimeDigitized
+
+        // picture-taking conditions
+        0x829A : "ExposureTime",            // Exposure time (in seconds)
+        0x829D : "FNumber",                 // F number
+        0x8822 : "ExposureProgram",         // Exposure program
+        0x8824 : "SpectralSensitivity",     // Spectral sensitivity
+        0x8827 : "ISOSpeedRatings",         // ISO speed rating
+        0x8828 : "OECF",                    // Optoelectric conversion factor
+        0x9201 : "ShutterSpeedValue",       // Shutter speed
+        0x9202 : "ApertureValue",           // Lens aperture
+        0x9203 : "BrightnessValue",         // Value of brightness
+        0x9204 : "ExposureBias",            // Exposure bias
+        0x9205 : "MaxApertureValue",        // Smallest F number of lens
+        0x9206 : "SubjectDistance",         // Distance to subject in meters
+        0x9207 : "MeteringMode",            // Metering mode
+        0x9208 : "LightSource",             // Kind of light source
+        0x9209 : "Flash",                   // Flash status
+        0x9214 : "SubjectArea",             // Location and area of main subject
+        0x920A : "FocalLength",             // Focal length of the lens in mm
+        0xA20B : "FlashEnergy",             // Strobe energy in BCPS
+        0xA20C : "SpatialFrequencyResponse",    //
+        0xA20E : "FocalPlaneXResolution",   // Number of pixels in width direction per FocalPlaneResolutionUnit
+        0xA20F : "FocalPlaneYResolution",   // Number of pixels in height direction per FocalPlaneResolutionUnit
+        0xA210 : "FocalPlaneResolutionUnit",    // Unit for measuring FocalPlaneXResolution and FocalPlaneYResolution
+        0xA214 : "SubjectLocation",         // Location of subject in image
+        0xA215 : "ExposureIndex",           // Exposure index selected on camera
+        0xA217 : "SensingMethod",           // Image sensor type
+        0xA300 : "FileSource",              // Image source (3 == DSC)
+        0xA301 : "SceneType",               // Scene type (1 == directly photographed)
+        0xA302 : "CFAPattern",              // Color filter array geometric pattern
+        0xA401 : "CustomRendered",          // Special processing
+        0xA402 : "ExposureMode",            // Exposure mode
+        0xA403 : "WhiteBalance",            // 1 = auto white balance, 2 = manual
+        0xA404 : "DigitalZoomRation",       // Digital zoom ratio
+        0xA405 : "FocalLengthIn35mmFilm",   // Equivalent foacl length assuming 35mm film camera (in mm)
+        0xA406 : "SceneCaptureType",        // Type of scene
+        0xA407 : "GainControl",             // Degree of overall image gain adjustment
+        0xA408 : "Contrast",                // Direction of contrast processing applied by camera
+        0xA409 : "Saturation",              // Direction of saturation processing applied by camera
+        0xA40A : "Sharpness",               // Direction of sharpness processing applied by camera
+        0xA40B : "DeviceSettingDescription",    //
+        0xA40C : "SubjectDistanceRange",    // Distance to subject
+
+        // other tags
+        0xA005 : "InteroperabilityIFDPointer",
+        0xA420 : "ImageUniqueID"            // Identifier assigned uniquely to each image
+    };
+
+    var TiffTags = EXIF.TiffTags = {
+        0x0100 : "ImageWidth",
+        0x0101 : "ImageHeight",
+        0x8769 : "ExifIFDPointer",
+        0x8825 : "GPSInfoIFDPointer",
+        0xA005 : "InteroperabilityIFDPointer",
+        0x0102 : "BitsPerSample",
+        0x0103 : "Compression",
+        0x0106 : "PhotometricInterpretation",
+        0x0112 : "Orientation",
+        0x0115 : "SamplesPerPixel",
+        0x011C : "PlanarConfiguration",
+        0x0212 : "YCbCrSubSampling",
+        0x0213 : "YCbCrPositioning",
+        0x011A : "XResolution",
+        0x011B : "YResolution",
+        0x0128 : "ResolutionUnit",
+        0x0111 : "StripOffsets",
+        0x0116 : "RowsPerStrip",
+        0x0117 : "StripByteCounts",
+        0x0201 : "JPEGInterchangeFormat",
+        0x0202 : "JPEGInterchangeFormatLength",
+        0x012D : "TransferFunction",
+        0x013E : "WhitePoint",
+        0x013F : "PrimaryChromaticities",
+        0x0211 : "YCbCrCoefficients",
+        0x0214 : "ReferenceBlackWhite",
+        0x0132 : "DateTime",
+        0x010E : "ImageDescription",
+        0x010F : "Make",
+        0x0110 : "Model",
+        0x0131 : "Software",
+        0x013B : "Artist",
+        0x8298 : "Copyright"
+    };
+
+    var GPSTags = EXIF.GPSTags = {
+        0x0000 : "GPSVersionID",
+        0x0001 : "GPSLatitudeRef",
+        0x0002 : "GPSLatitude",
+        0x0003 : "GPSLongitudeRef",
+        0x0004 : "GPSLongitude",
+        0x0005 : "GPSAltitudeRef",
+        0x0006 : "GPSAltitude",
+        0x0007 : "GPSTimeStamp",
+        0x0008 : "GPSSatellites",
+        0x0009 : "GPSStatus",
+        0x000A : "GPSMeasureMode",
+        0x000B : "GPSDOP",
+        0x000C : "GPSSpeedRef",
+        0x000D : "GPSSpeed",
+        0x000E : "GPSTrackRef",
+        0x000F : "GPSTrack",
+        0x0010 : "GPSImgDirectionRef",
+        0x0011 : "GPSImgDirection",
+        0x0012 : "GPSMapDatum",
+        0x0013 : "GPSDestLatitudeRef",
+        0x0014 : "GPSDestLatitude",
+        0x0015 : "GPSDestLongitudeRef",
+        0x0016 : "GPSDestLongitude",
+        0x0017 : "GPSDestBearingRef",
+        0x0018 : "GPSDestBearing",
+        0x0019 : "GPSDestDistanceRef",
+        0x001A : "GPSDestDistance",
+        0x001B : "GPSProcessingMethod",
+        0x001C : "GPSAreaInformation",
+        0x001D : "GPSDateStamp",
+        0x001E : "GPSDifferential"
+    };
+
+     // EXIF 2.3 Spec
+    var IFD1Tags = EXIF.IFD1Tags = {
+        0x0100: "ImageWidth",
+        0x0101: "ImageHeight",
+        0x0102: "BitsPerSample",
+        0x0103: "Compression",
+        0x0106: "PhotometricInterpretation",
+        0x0111: "StripOffsets",
+        0x0112: "Orientation",
+        0x0115: "SamplesPerPixel",
+        0x0116: "RowsPerStrip",
+        0x0117: "StripByteCounts",
+        0x011A: "XResolution",
+        0x011B: "YResolution",
+        0x011C: "PlanarConfiguration",
+        0x0128: "ResolutionUnit",
+        0x0201: "JpegIFOffset",    // When image format is JPEG, this value show offset to JPEG data stored.(aka "ThumbnailOffset" or "JPEGInterchangeFormat")
+        0x0202: "JpegIFByteCount", // When image format is JPEG, this value shows data size of JPEG image (aka "ThumbnailLength" or "JPEGInterchangeFormatLength")
+        0x0211: "YCbCrCoefficients",
+        0x0212: "YCbCrSubSampling",
+        0x0213: "YCbCrPositioning",
+        0x0214: "ReferenceBlackWhite"
+    };
+
+    var StringValues = EXIF.StringValues = {
+        ExposureProgram : {
+            0 : "Not defined",
+            1 : "Manual",
+            2 : "Normal program",
+            3 : "Aperture priority",
+            4 : "Shutter priority",
+            5 : "Creative program",
+            6 : "Action program",
+            7 : "Portrait mode",
+            8 : "Landscape mode"
+        },
+        MeteringMode : {
+            0 : "Unknown",
+            1 : "Average",
+            2 : "CenterWeightedAverage",
+            3 : "Spot",
+            4 : "MultiSpot",
+            5 : "Pattern",
+            6 : "Partial",
+            255 : "Other"
+        },
+        LightSource : {
+            0 : "Unknown",
+            1 : "Daylight",
+            2 : "Fluorescent",
+            3 : "Tungsten (incandescent light)",
+            4 : "Flash",
+            9 : "Fine weather",
+            10 : "Cloudy weather",
+            11 : "Shade",
+            12 : "Daylight fluorescent (D 5700 - 7100K)",
+            13 : "Day white fluorescent (N 4600 - 5400K)",
+            14 : "Cool white fluorescent (W 3900 - 4500K)",
+            15 : "White fluorescent (WW 3200 - 3700K)",
+            17 : "Standard light A",
+            18 : "Standard light B",
+            19 : "Standard light C",
+            20 : "D55",
+            21 : "D65",
+            22 : "D75",
+            23 : "D50",
+            24 : "ISO studio tungsten",
+            255 : "Other"
+        },
+        Flash : {
+            0x0000 : "Flash did not fire",
+            0x0001 : "Flash fired",
+            0x0005 : "Strobe return light not detected",
+            0x0007 : "Strobe return light detected",
+            0x0009 : "Flash fired, compulsory flash mode",
+            0x000D : "Flash fired, compulsory flash mode, return light not detected",
+            0x000F : "Flash fired, compulsory flash mode, return light detected",
+            0x0010 : "Flash did not fire, compulsory flash mode",
+            0x0018 : "Flash did not fire, auto mode",
+            0x0019 : "Flash fired, auto mode",
+            0x001D : "Flash fired, auto mode, return light not detected",
+            0x001F : "Flash fired, auto mode, return light detected",
+            0x0020 : "No flash function",
+            0x0041 : "Flash fired, red-eye reduction mode",
+            0x0045 : "Flash fired, red-eye reduction mode, return light not detected",
+            0x0047 : "Flash fired, red-eye reduction mode, return light detected",
+            0x0049 : "Flash fired, compulsory flash mode, red-eye reduction mode",
+            0x004D : "Flash fired, compulsory flash mode, red-eye reduction mode, return light not detected",
+            0x004F : "Flash fired, compulsory flash mode, red-eye reduction mode, return light detected",
+            0x0059 : "Flash fired, auto mode, red-eye reduction mode",
+            0x005D : "Flash fired, auto mode, return light not detected, red-eye reduction mode",
+            0x005F : "Flash fired, auto mode, return light detected, red-eye reduction mode"
+        },
+        SensingMethod : {
+            1 : "Not defined",
+            2 : "One-chip color area sensor",
+            3 : "Two-chip color area sensor",
+            4 : "Three-chip color area sensor",
+            5 : "Color sequential area sensor",
+            7 : "Trilinear sensor",
+            8 : "Color sequential linear sensor"
+        },
+        SceneCaptureType : {
+            0 : "Standard",
+            1 : "Landscape",
+            2 : "Portrait",
+            3 : "Night scene"
+        },
+        SceneType : {
+            1 : "Directly photographed"
+        },
+        CustomRendered : {
+            0 : "Normal process",
+            1 : "Custom process"
+        },
+        WhiteBalance : {
+            0 : "Auto white balance",
+            1 : "Manual white balance"
+        },
+        GainControl : {
+            0 : "None",
+            1 : "Low gain up",
+            2 : "High gain up",
+            3 : "Low gain down",
+            4 : "High gain down"
+        },
+        Contrast : {
+            0 : "Normal",
+            1 : "Soft",
+            2 : "Hard"
+        },
+        Saturation : {
+            0 : "Normal",
+            1 : "Low saturation",
+            2 : "High saturation"
+        },
+        Sharpness : {
+            0 : "Normal",
+            1 : "Soft",
+            2 : "Hard"
+        },
+        SubjectDistanceRange : {
+            0 : "Unknown",
+            1 : "Macro",
+            2 : "Close view",
+            3 : "Distant view"
+        },
+        FileSource : {
+            3 : "DSC"
+        },
+
+        Components : {
+            0 : "",
+            1 : "Y",
+            2 : "Cb",
+            3 : "Cr",
+            4 : "R",
+            5 : "G",
+            6 : "B"
+        }
+    };
+
+    function addEvent(element, event, handler) {
+        if (element.addEventListener) {
+            element.addEventListener(event, handler, false);
+        } else if (element.attachEvent) {
+            element.attachEvent("on" + event, handler);
+        }
+    }
+
+    function imageHasData(img) {
+        return !!(img.exifdata);
+    }
+
+
+    function base64ToArrayBuffer(base64, contentType) {
+        contentType = contentType || base64.match(/^data\:([^\;]+)\;base64,/mi)[1] || ''; // e.g. 'data:image/jpeg;base64,...' => 'image/jpeg'
+        base64 = base64.replace(/^data\:([^\;]+)\;base64,/gmi, '');
+        var binary = atob(base64);
+        var len = binary.length;
+        var buffer = new ArrayBuffer(len);
+        var view = new Uint8Array(buffer);
+        for (var i = 0; i < len; i++) {
+            view[i] = binary.charCodeAt(i);
+        }
+        return buffer;
+    }
+
+    function objectURLToBlob(url, callback) {
+        var http = new XMLHttpRequest();
+        http.open("GET", url, true);
+        http.responseType = "blob";
+        http.onload = function(e) {
+            if (this.status == 200 || this.status === 0) {
+                callback(this.response);
+            }
+        };
+        http.send();
+    }
+
+    function getImageData(img, callback) {
+        function handleBinaryFile(binFile) {
+            var data = findEXIFinJPEG(binFile);
+            img.exifdata = data || {};
+            var iptcdata = findIPTCinJPEG(binFile);
+            img.iptcdata = iptcdata || {};
+            if (EXIF.isXmpEnabled) {
+               var xmpdata= findXMPinJPEG(binFile);
+               img.xmpdata = xmpdata || {};               
+            }
+            if (callback) {
+                callback.call(img);
+            }
+        }
+
+        if (img.src) {
+            if (/^data\:/i.test(img.src)) { // Data URI
+                var arrayBuffer = base64ToArrayBuffer(img.src);
+                handleBinaryFile(arrayBuffer);
+
+            } else if (/^blob\:/i.test(img.src)) { // Object URL
+                var fileReader = new FileReader();
+                fileReader.onload = function(e) {
+                    handleBinaryFile(e.target.result);
+                };
+                objectURLToBlob(img.src, function (blob) {
+                    fileReader.readAsArrayBuffer(blob);
+                });
+            } else {
+                var http = new XMLHttpRequest();
+                http.onload = function() {
+                    if (this.status == 200 || this.status === 0) {
+                        handleBinaryFile(http.response);
+                    } else {
+                        throw "Could not load image";
+                    }
+                    http = null;
+                };
+                http.open("GET", img.src, true);
+                http.responseType = "arraybuffer";
+                http.send(null);
+            }
+        } else if (self.FileReader && (img instanceof self.Blob || img instanceof self.File)) {
+            var fileReader = new FileReader();
+            fileReader.onload = function(e) {
+                if (debug) console.log("Got file of length " + e.target.result.byteLength);
+                handleBinaryFile(e.target.result);
+            };
+
+            fileReader.readAsArrayBuffer(img);
+        }
+    }
+
+    function findEXIFinJPEG(file) {
+        var dataView = new DataView(file);
+
+        if (debug) console.log("Got file of length " + file.byteLength);
+        if ((dataView.getUint8(0) != 0xFF) || (dataView.getUint8(1) != 0xD8)) {
+            if (debug) console.log("Not a valid JPEG");
+            return false; // not a valid jpeg
+        }
+
+        var offset = 2,
+            length = file.byteLength,
+            marker;
+
+        while (offset < length) {
+            if (dataView.getUint8(offset) != 0xFF) {
+                if (debug) console.log("Not a valid marker at offset " + offset + ", found: " + dataView.getUint8(offset));
+                return false; // not a valid marker, something is wrong
+            }
+
+            marker = dataView.getUint8(offset + 1);
+            if (debug) console.log(marker);
+
+            // we could implement handling for other markers here,
+            // but we're only looking for 0xFFE1 for EXIF data
+
+            if (marker == 225) {
+                if (debug) console.log("Found 0xFFE1 marker");
+
+                return readEXIFData(dataView, offset + 4, dataView.getUint16(offset + 2) - 2);
+
+                // offset += 2 + file.getShortAt(offset+2, true);
+
+            } else {
+                offset += 2 + dataView.getUint16(offset+2);
+            }
+
+        }
+
+    }
+
+    function findIPTCinJPEG(file) {
+        var dataView = new DataView(file);
+
+        if (debug) console.log("Got file of length " + file.byteLength);
+        if ((dataView.getUint8(0) != 0xFF) || (dataView.getUint8(1) != 0xD8)) {
+            if (debug) console.log("Not a valid JPEG");
+            return false; // not a valid jpeg
+        }
+
+        var offset = 2,
+            length = file.byteLength;
+
+
+        var isFieldSegmentStart = function(dataView, offset){
+            return (
+                dataView.getUint8(offset) === 0x38 &&
+                dataView.getUint8(offset+1) === 0x42 &&
+                dataView.getUint8(offset+2) === 0x49 &&
+                dataView.getUint8(offset+3) === 0x4D &&
+                dataView.getUint8(offset+4) === 0x04 &&
+                dataView.getUint8(offset+5) === 0x04
+            );
+        };
+
+        while (offset < length) {
+
+            if ( isFieldSegmentStart(dataView, offset )){
+
+                // Get the length of the name header (which is padded to an even number of bytes)
+                var nameHeaderLength = dataView.getUint8(offset+7);
+                if(nameHeaderLength % 2 !== 0) nameHeaderLength += 1;
+                // Check for pre photoshop 6 format
+                if(nameHeaderLength === 0) {
+                    // Always 4
+                    nameHeaderLength = 4;
+                }
+
+                var startOffset = offset + 8 + nameHeaderLength;
+                var sectionLength = dataView.getUint16(offset + 6 + nameHeaderLength);
+
+                return readIPTCData(file, startOffset, sectionLength);
+
+                break;
+
+            }
+
+
+            // Not the marker, continue searching
+            offset++;
+
+        }
+
+    }
+    var IptcFieldMap = {
+        0x78 : 'caption',
+        0x6E : 'credit',
+        0x19 : 'keywords',
+        0x37 : 'dateCreated',
+        0x50 : 'byline',
+        0x55 : 'bylineTitle',
+        0x7A : 'captionWriter',
+        0x69 : 'headline',
+        0x74 : 'copyright',
+        0x0F : 'category'
+    };
+    function readIPTCData(file, startOffset, sectionLength){
+        var dataView = new DataView(file);
+        var data = {};
+        var fieldValue, fieldName, dataSize, segmentType, segmentSize;
+        var segmentStartPos = startOffset;
+        while(segmentStartPos < startOffset+sectionLength) {
+            if(dataView.getUint8(segmentStartPos) === 0x1C && dataView.getUint8(segmentStartPos+1) === 0x02){
+                segmentType = dataView.getUint8(segmentStartPos+2);
+                if(segmentType in IptcFieldMap) {
+                    dataSize = dataView.getInt16(segmentStartPos+3);
+                    segmentSize = dataSize + 5;
+                    fieldName = IptcFieldMap[segmentType];
+                    fieldValue = getStringFromDB(dataView, segmentStartPos+5, dataSize);
+                    // Check if we already stored a value with this name
+                    if(data.hasOwnProperty(fieldName)) {
+                        // Value already stored with this name, create multivalue field
+                        if(data[fieldName] instanceof Array) {
+                            data[fieldName].push(fieldValue);
+                        }
+                        else {
+                            data[fieldName] = [data[fieldName], fieldValue];
+                        }
+                    }
+                    else {
+                        data[fieldName] = fieldValue;
+                    }
+                }
+
+            }
+            segmentStartPos++;
+        }
+        return data;
+    }
+
+
+
+    function readTags(file, tiffStart, dirStart, strings, bigEnd) {
+        var entries = file.getUint16(dirStart, !bigEnd),
+            tags = {},
+            entryOffset, tag,
+            i;
+
+        for (i=0;i<entries;i++) {
+            entryOffset = dirStart + i*12 + 2;
+            tag = strings[file.getUint16(entryOffset, !bigEnd)];
+            if (!tag && debug) console.log("Unknown tag: " + file.getUint16(entryOffset, !bigEnd));
+            tags[tag] = readTagValue(file, entryOffset, tiffStart, dirStart, bigEnd);
+        }
+        return tags;
+    }
+
+
+    function readTagValue(file, entryOffset, tiffStart, dirStart, bigEnd) {
+        var type = file.getUint16(entryOffset+2, !bigEnd),
+            numValues = file.getUint32(entryOffset+4, !bigEnd),
+            valueOffset = file.getUint32(entryOffset+8, !bigEnd) + tiffStart,
+            offset,
+            vals, val, n,
+            numerator, denominator;
+
+        switch (type) {
+            case 1: // byte, 8-bit unsigned int
+            case 7: // undefined, 8-bit byte, value depending on field
+                if (numValues == 1) {
+                    return file.getUint8(entryOffset + 8, !bigEnd);
+                } else {
+                    offset = numValues > 4 ? valueOffset : (entryOffset + 8);
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        vals[n] = file.getUint8(offset + n);
+                    }
+                    return vals;
+                }
+
+            case 2: // ascii, 8-bit byte
+                offset = numValues > 4 ? valueOffset : (entryOffset + 8);
+                return getStringFromDB(file, offset, numValues-1);
+
+            case 3: // short, 16 bit int
+                if (numValues == 1) {
+                    return file.getUint16(entryOffset + 8, !bigEnd);
+                } else {
+                    offset = numValues > 2 ? valueOffset : (entryOffset + 8);
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        vals[n] = file.getUint16(offset + 2*n, !bigEnd);
+                    }
+                    return vals;
+                }
+
+            case 4: // long, 32 bit int
+                if (numValues == 1) {
+                    return file.getUint32(entryOffset + 8, !bigEnd);
+                } else {
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        vals[n] = file.getUint32(valueOffset + 4*n, !bigEnd);
+                    }
+                    return vals;
+                }
+
+            case 5:    // rational = two long values, first is numerator, second is denominator
+                if (numValues == 1) {
+                    numerator = file.getUint32(valueOffset, !bigEnd);
+                    denominator = file.getUint32(valueOffset+4, !bigEnd);
+                    val = new Number(numerator / denominator);
+                    val.numerator = numerator;
+                    val.denominator = denominator;
+                    return val;
+                } else {
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        numerator = file.getUint32(valueOffset + 8*n, !bigEnd);
+                        denominator = file.getUint32(valueOffset+4 + 8*n, !bigEnd);
+                        vals[n] = new Number(numerator / denominator);
+                        vals[n].numerator = numerator;
+                        vals[n].denominator = denominator;
+                    }
+                    return vals;
+                }
+
+            case 9: // slong, 32 bit signed int
+                if (numValues == 1) {
+                    return file.getInt32(entryOffset + 8, !bigEnd);
+                } else {
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        vals[n] = file.getInt32(valueOffset + 4*n, !bigEnd);
+                    }
+                    return vals;
+                }
+
+            case 10: // signed rational, two slongs, first is numerator, second is denominator
+                if (numValues == 1) {
+                    return file.getInt32(valueOffset, !bigEnd) / file.getInt32(valueOffset+4, !bigEnd);
+                } else {
+                    vals = [];
+                    for (n=0;n<numValues;n++) {
+                        vals[n] = file.getInt32(valueOffset + 8*n, !bigEnd) / file.getInt32(valueOffset+4 + 8*n, !bigEnd);
+                    }
+                    return vals;
+                }
+        }
+    }
+
+    /**
+    * Given an IFD (Image File Directory) start offset
+    * returns an offset to next IFD or 0 if it's the last IFD.
+    */
+    function getNextIFDOffset(dataView, dirStart, bigEnd){
+        //the first 2bytes means the number of directory entries contains in this IFD
+        var entries = dataView.getUint16(dirStart, !bigEnd);
+
+        // After last directory entry, there is a 4bytes of data,
+        // it means an offset to next IFD.
+        // If its value is '0x00000000', it means this is the last IFD and there is no linked IFD.
+
+        return dataView.getUint32(dirStart + 2 + entries * 12, !bigEnd); // each entry is 12 bytes long
+    }
+
+    function readThumbnailImage(dataView, tiffStart, firstIFDOffset, bigEnd){
+        // get the IFD1 offset
+        var IFD1OffsetPointer = getNextIFDOffset(dataView, tiffStart+firstIFDOffset, bigEnd);
+
+        if (!IFD1OffsetPointer) {
+            // console.log('******** IFD1Offset is empty, image thumb not found ********');
+            return {};
+        }
+        else if (IFD1OffsetPointer > dataView.byteLength) { // this should not happen
+            // console.log('******** IFD1Offset is outside the bounds of the DataView ********');
+            return {};
+        }
+        // console.log('*******  thumbnail IFD offset (IFD1) is: %s', IFD1OffsetPointer);
+
+        var thumbTags = readTags(dataView, tiffStart, tiffStart + IFD1OffsetPointer, IFD1Tags, bigEnd)
+
+        // EXIF 2.3 specification for JPEG format thumbnail
+
+        // If the value of Compression(0x0103) Tag in IFD1 is '6', thumbnail image format is JPEG.
+        // Most of Exif image uses JPEG format for thumbnail. In that case, you can get offset of thumbnail
+        // by JpegIFOffset(0x0201) Tag in IFD1, size of thumbnail by JpegIFByteCount(0x0202) Tag.
+        // Data format is ordinary JPEG format, starts from 0xFFD8 and ends by 0xFFD9. It seems that
+        // JPEG format and 160x120pixels of size are recommended thumbnail format for Exif2.1 or later.
+
+        if (thumbTags['Compression']) {
+            // console.log('Thumbnail image found!');
+
+            switch (thumbTags['Compression']) {
+                case 6:
+                    // console.log('Thumbnail image format is JPEG');
+                    if (thumbTags.JpegIFOffset && thumbTags.JpegIFByteCount) {
+                    // extract the thumbnail
+                        var tOffset = tiffStart + thumbTags.JpegIFOffset;
+                        var tLength = thumbTags.JpegIFByteCount;
+                        thumbTags['blob'] = new Blob([new Uint8Array(dataView.buffer, tOffset, tLength)], {
+                            type: 'image/jpeg'
+                        });
+                    }
+                break;
+
+            case 1:
+                console.log("Thumbnail image format is TIFF, which is not implemented.");
+                break;
+            default:
+                console.log("Unknown thumbnail image format '%s'", thumbTags['Compression']);
+            }
+        }
+        else if (thumbTags['PhotometricInterpretation'] == 2) {
+            console.log("Thumbnail image format is RGB, which is not implemented.");
+        }
+        return thumbTags;
+    }
+
+    function getStringFromDB(buffer, start, length) {
+        var outstr = "";
+        for (n = start; n < start+length; n++) {
+            outstr += String.fromCharCode(buffer.getUint8(n));
+        }
+        return outstr;
+    }
+
+    function readEXIFData(file, start) {
+        if (getStringFromDB(file, start, 4) != "Exif") {
+            if (debug) console.log("Not valid EXIF data! " + getStringFromDB(file, start, 4));
+            return false;
+        }
+
+        var bigEnd,
+            tags, tag,
+            exifData, gpsData,
+            tiffOffset = start + 6;
+
+        // test for TIFF validity and endianness
+        if (file.getUint16(tiffOffset) == 0x4949) {
+            bigEnd = false;
+        } else if (file.getUint16(tiffOffset) == 0x4D4D) {
+            bigEnd = true;
+        } else {
+            if (debug) console.log("Not valid TIFF data! (no 0x4949 or 0x4D4D)");
+            return false;
+        }
+
+        if (file.getUint16(tiffOffset+2, !bigEnd) != 0x002A) {
+            if (debug) console.log("Not valid TIFF data! (no 0x002A)");
+            return false;
+        }
+
+        var firstIFDOffset = file.getUint32(tiffOffset+4, !bigEnd);
+
+        if (firstIFDOffset < 0x00000008) {
+            if (debug) console.log("Not valid TIFF data! (First offset less than 8)", file.getUint32(tiffOffset+4, !bigEnd));
+            return false;
+        }
+
+        tags = readTags(file, tiffOffset, tiffOffset + firstIFDOffset, TiffTags, bigEnd);
+
+        if (tags.ExifIFDPointer) {
+            exifData = readTags(file, tiffOffset, tiffOffset + tags.ExifIFDPointer, ExifTags, bigEnd);
+            for (tag in exifData) {
+                switch (tag) {
+                    case "LightSource" :
+                    case "Flash" :
+                    case "MeteringMode" :
+                    case "ExposureProgram" :
+                    case "SensingMethod" :
+                    case "SceneCaptureType" :
+                    case "SceneType" :
+                    case "CustomRendered" :
+                    case "WhiteBalance" :
+                    case "GainControl" :
+                    case "Contrast" :
+                    case "Saturation" :
+                    case "Sharpness" :
+                    case "SubjectDistanceRange" :
+                    case "FileSource" :
+                        exifData[tag] = StringValues[tag][exifData[tag]];
+                        break;
+
+                    case "ExifVersion" :
+                    case "FlashpixVersion" :
+                        exifData[tag] = String.fromCharCode(exifData[tag][0], exifData[tag][1], exifData[tag][2], exifData[tag][3]);
+                        break;
+
+                    case "ComponentsConfiguration" :
+                        exifData[tag] =
+                            StringValues.Components[exifData[tag][0]] +
+                            StringValues.Components[exifData[tag][1]] +
+                            StringValues.Components[exifData[tag][2]] +
+                            StringValues.Components[exifData[tag][3]];
+                        break;
+                }
+                tags[tag] = exifData[tag];
+            }
+        }
+
+        if (tags.GPSInfoIFDPointer) {
+            gpsData = readTags(file, tiffOffset, tiffOffset + tags.GPSInfoIFDPointer, GPSTags, bigEnd);
+            for (tag in gpsData) {
+                switch (tag) {
+                    case "GPSVersionID" :
+                        gpsData[tag] = gpsData[tag][0] +
+                            "." + gpsData[tag][1] +
+                            "." + gpsData[tag][2] +
+                            "." + gpsData[tag][3];
+                        break;
+                }
+                tags[tag] = gpsData[tag];
+            }
+        }
+
+        // extract thumbnail
+        tags['thumbnail'] = readThumbnailImage(file, tiffOffset, firstIFDOffset, bigEnd);
+
+        return tags;
+    }
+
+   function findXMPinJPEG(file) {
+
+        if (!('DOMParser' in self)) {
+            // console.warn('XML parsing not supported without DOMParser');
+            return;
+        }
+        var dataView = new DataView(file);
+
+        if (debug) console.log("Got file of length " + file.byteLength);
+        if ((dataView.getUint8(0) != 0xFF) || (dataView.getUint8(1) != 0xD8)) {
+           if (debug) console.log("Not a valid JPEG");
+           return false; // not a valid jpeg
+        }
+
+        var offset = 2,
+            length = file.byteLength,
+            dom = new DOMParser();
+
+        while (offset < (length-4)) {
+            if (getStringFromDB(dataView, offset, 4) == "http") {
+                var startOffset = offset - 1;
+                var sectionLength = dataView.getUint16(offset - 2) - 1;
+                var xmpString = getStringFromDB(dataView, startOffset, sectionLength)
+                var xmpEndIndex = xmpString.indexOf('xmpmeta>') + 8;
+                xmpString = xmpString.substring( xmpString.indexOf( '<x:xmpmeta' ), xmpEndIndex );
+
+                var indexOfXmp = xmpString.indexOf('x:xmpmeta') + 10
+                //Many custom written programs embed xmp/xml without any namespace. Following are some of them.
+                //Without these namespaces, XML is thought to be invalid by parsers
+                xmpString = xmpString.slice(0, indexOfXmp)
+                            + 'xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" '
+                            + 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+                            + 'xmlns:tiff="http://ns.adobe.com/tiff/1.0/" '
+                            + 'xmlns:plus="http://schemas.android.com/apk/lib/com.google.android.gms.plus" '
+                            + 'xmlns:ext="http://www.gettyimages.com/xsltExtension/1.0" '
+                            + 'xmlns:exif="http://ns.adobe.com/exif/1.0/" '
+                            + 'xmlns:stEvt="http://ns.adobe.com/xap/1.0/sType/ResourceEvent#" '
+                            + 'xmlns:stRef="http://ns.adobe.com/xap/1.0/sType/ResourceRef#" '
+                            + 'xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" '
+                            + 'xmlns:xapGImg="http://ns.adobe.com/xap/1.0/g/img/" '
+                            + 'xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" '
+                            + xmpString.slice(indexOfXmp)
+
+                var domDocument = dom.parseFromString( xmpString, 'text/xml' );
+                return xml2Object(domDocument);
+            } else{
+             offset++;
+            }
+        }
+    }
+
+    function xml2json(xml) {
+        var json = {};
+      
+        if (xml.nodeType == 1) { // element node
+          if (xml.attributes.length > 0) {
+            json['@attributes'] = {};
+            for (var j = 0; j < xml.attributes.length; j++) {
+              var attribute = xml.attributes.item(j);
+              json['@attributes'][attribute.nodeName] = attribute.nodeValue;
+            }
+          }
+        } else if (xml.nodeType == 3) { // text node
+          return xml.nodeValue;
+        }
+      
+        // deal with children
+        if (xml.hasChildNodes()) {
+          for(var i = 0; i < xml.childNodes.length; i++) {
+            var child = xml.childNodes.item(i);
+            var nodeName = child.nodeName;
+            if (json[nodeName] == null) {
+              json[nodeName] = xml2json(child);
+            } else {
+              if (json[nodeName].push == null) {
+                var old = json[nodeName];
+                json[nodeName] = [];
+                json[nodeName].push(old);
+              }
+              json[nodeName].push(xml2json(child));
+            }
+          }
+        }
+        
+        return json;
+    }
+
+    function xml2Object(xml) {
+        try {
+            var obj = {};
+            if (xml.children.length > 0) {
+              for (var i = 0; i < xml.children.length; i++) {
+                var item = xml.children.item(i);
+                var attributes = item.attributes;
+                for(var idx in attributes) {
+                    var itemAtt = attributes[idx];
+                    var dataKey = itemAtt.nodeName;
+                    var dataValue = itemAtt.nodeValue;
+
+                    if(dataKey !== undefined) {
+                        obj[dataKey] = dataValue;
+                    }
+                }
+                var nodeName = item.nodeName;
+
+                if (typeof (obj[nodeName]) == "undefined") {
+                  obj[nodeName] = xml2json(item);
+                } else {
+                  if (typeof (obj[nodeName].push) == "undefined") {
+                    var old = obj[nodeName];
+
+                    obj[nodeName] = [];
+                    obj[nodeName].push(old);
+                  }
+                  obj[nodeName].push(xml2json(item));
+                }
+              }
+            } else {
+              obj = xml.textContent;
+            }
+            return obj;
+          } catch (e) {
+              console.log(e.message);
+          }
+    }
+
+    EXIF.enableXmp = function() {
+        EXIF.isXmpEnabled = true;
+    }
+
+    EXIF.disableXmp = function() {
+        EXIF.isXmpEnabled = false;
+    }
+
+    EXIF.getData = function(img, callback) {
+        if (((self.Image && img instanceof self.Image)
+            || (self.HTMLImageElement && img instanceof self.HTMLImageElement))
+            && !img.complete)
+            return false;
+
+        if (!imageHasData(img)) {
+            getImageData(img, callback);
+        } else {
+            if (callback) {
+                callback.call(img);
+            }
+        }
+        return true;
+    }
+
+    EXIF.getTag = function(img, tag) {
+        if (!imageHasData(img)) return;
+        return img.exifdata[tag];
+    }
+    
+    EXIF.getIptcTag = function(img, tag) {
+        if (!imageHasData(img)) return;
+        return img.iptcdata[tag];
+    }
+
+    EXIF.getAllTags = function(img) {
+        if (!imageHasData(img)) return {};
+        var a,
+            data = img.exifdata,
+            tags = {};
+        for (a in data) {
+            if (data.hasOwnProperty(a)) {
+                tags[a] = data[a];
+            }
+        }
+        return tags;
+    }
+    
+    EXIF.getAllIptcTags = function(img) {
+        if (!imageHasData(img)) return {};
+        var a,
+            data = img.iptcdata,
+            tags = {};
+        for (a in data) {
+            if (data.hasOwnProperty(a)) {
+                tags[a] = data[a];
+            }
+        }
+        return tags;
+    }
+
+    EXIF.pretty = function(img) {
+        if (!imageHasData(img)) return "";
+        var a,
+            data = img.exifdata,
+            strPretty = "";
+        for (a in data) {
+            if (data.hasOwnProperty(a)) {
+                if (typeof data[a] == "object") {
+                    if (data[a] instanceof Number) {
+                        strPretty += a + " : " + data[a] + " [" + data[a].numerator + "/" + data[a].denominator + "]\r\n";
+                    } else {
+                        strPretty += a + " : [" + data[a].length + " values]\r\n";
+                    }
+                } else {
+                    strPretty += a + " : " + data[a] + "\r\n";
+                }
+            }
+        }
+        return strPretty;
+    }
+
+    EXIF.readFromBinaryFile = function(file) {
+        return findEXIFinJPEG(file);
+    }
+
+    // Used by the HEIC container parser: buffer here is a bare "Exif\0\0" + TIFF payload
+    // (the same shape readEXIFData expects to find inside a JPEG's APP1 segment), extracted
+    // from the HEIF box structure rather than a JPEG marker.
+    EXIF.readFromTiffBuffer = function(buffer) {
+        try {
+            var view = new DataView(buffer);
+            return readEXIFData(view, 0) || {};
+        } catch (err) {
+            return {};
+        }
+    }
+
+    if (typeof define === 'function' && define.amd) {
+        define('exif-js', [], function() {
+            return EXIF;
+        });
+    }
+}.call(this));
+</script>
+
+<script>
+const dropZone = document.getElementById("dropZone");
+const fileInput = document.getElementById("fileInput");
+const processingStatus = document.getElementById("processingStatus");
+
+const canvas = document.getElementById("original");
+const ctx = canvas.getContext("2d");
+const elaCanvas = document.getElementById("ela");
+const elaCtx = elaCanvas.getContext("2d");
+const noiseCanvas = document.getElementById("noise");
+const noiseCtx = noiseCanvas.getContext("2d");
+const depthCanvas = document.getElementById("depth");
+const depthCtx = depthCanvas.getContext("2d");
+
+function showToast(msg) {
+    const toast = document.getElementById("toastNotif");
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 3000);
+}
+
+// --- Tabs ---
+document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view-pane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("pane-" + btn.dataset.target).classList.add("active");
+        if (btn.dataset.target === "lidar") {
+            initLidarScene();
+            onLidarResize();
+        }
+    });
+});
+
+// --- Upload ---
+dropZone.onclick = () => fileInput.click();
+dropZone.ondragover = e => e.preventDefault();
+dropZone.ondrop = e => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); };
+fileInput.onchange = e => handleFile(e.target.files[0]);
+
+function handleFile(file) {
+    if (!file) return;
+    processingStatus.textContent = "Analyzing...";
+    processingStatus.className = "status-badge busy";
+
+    const reader = new FileReader();
+    reader.onload = e => {
+        let img = new Image();
+        img.src = e.target.result;
+        img.onload = () => {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+
+            document.getElementById("pane-source").classList.remove("empty");
+            document.getElementById("pane-source").innerHTML = "";
+            document.getElementById("pane-source").appendChild(canvas);
+            canvas.classList.remove("hidden");
+
+            runELA(img);
+            runNoise(img);
+            runHistogram(img);
+            runEdgeLens(img);
+
+            lastImg = img;
+            lastDepth = runDepthMap(img);
+            rebuildActive();
+
+            document.getElementById("exportGlbBtn").disabled = false;
+            document.getElementById("exportPlyBtn").disabled = false;
+            document.getElementById("flyModeBtn").disabled = false;
+
+            try {
+                EXIF.getData(img, function() {
+                    let tags = {};
+                    try { tags = EXIF.getAllTags(this) || {}; }
+                    catch (err) { console.warn("EXIF parse failed:", err); }
+                    analyze(tags, file, img);
+                });
+            } catch (err) {
+                console.warn("EXIF.getData failed:", err);
+                analyze({}, file, img);
+            }
+            showToast(`Parsed ${file.name} successfully.`);
+        };
+    };
+    reader.readAsDataURL(file);
+}
+
+// --- ELA (quality/scale driven by the Forensic Lens Settings sliders) ---
+function runELA(img) {
+    let temp = document.createElement("canvas");
+    let tctx = temp.getContext("2d");
+    temp.width = img.width;
+    temp.height = img.height;
+    tctx.drawImage(img, 0, 0);
+
+    const quality = parseInt(document.getElementById("elaQuality").value, 10) / 100;
+    const scale = parseInt(document.getElementById("elaScale").value, 10);
+
+    let compressed = temp.toDataURL("image/jpeg", quality);
+    let compImg = new Image();
+    compImg.src = compressed;
+    compImg.onload = () => {
+        elaCanvas.width = img.width;
+        elaCanvas.height = img.height;
+        elaCtx.drawImage(compImg, 0, 0);
+
+        let orig = ctx.getImageData(0, 0, img.width, img.height);
+        let comp = elaCtx.getImageData(0, 0, img.width, img.height);
+        for (let i = 0; i < orig.data.length; i += 4) {
+            orig.data[i] = Math.min(255, Math.abs(orig.data[i] - comp.data[i]) * scale);
+            orig.data[i+1] = Math.min(255, Math.abs(orig.data[i+1] - comp.data[i+1]) * scale);
+            orig.data[i+2] = Math.min(255, Math.abs(orig.data[i+2] - comp.data[i+2]) * scale);
+        }
+        elaCtx.putImageData(orig, 0, 0);
+    };
+}
+
+document.getElementById("elaQuality").addEventListener("input", e => {
+    document.getElementById("val-elaQuality").textContent = e.target.value + "%";
+    if (lastImg) runELA(lastImg);
+});
+document.getElementById("elaScale").addEventListener("input", e => {
+    document.getElementById("val-elaScale").textContent = e.target.value + "x";
+    if (lastImg) runELA(lastImg);
+});
+
+// --- Noise ---
+function runNoise(img) {
+    noiseCanvas.width = img.width;
+    noiseCanvas.height = img.height;
+    let data = ctx.getImageData(0, 0, img.width, img.height);
+    for (let i = 0; i < data.data.length; i += 4) {
+        let gray = (data.data[i] + data.data[i+1] + data.data[i+2]) / 3;
+        let noise = Math.abs(gray - 128) * 2;
+        data.data[i] = noise; data.data[i+1] = noise; data.data[i+2] = noise;
+    }
+    noiseCtx.putImageData(data, 0, 0);
+}
+
+// --- Real-time RGB channel histogram ---
+function runHistogram(img) {
+    const histCanvas = document.getElementById("histogram");
+    const hctx = histCanvas.getContext("2d");
+    const w = histCanvas.width, h = histCanvas.height;
+
+    // Sample from a capped-size copy so huge images don't stall the histogram pass
+    const temp = document.createElement("canvas");
+    temp.width = Math.min(img.width, 400);
+    temp.height = Math.min(img.height, 400);
+    const tctx = temp.getContext("2d");
+    tctx.drawImage(img, 0, 0, temp.width, temp.height);
+    const pixels = tctx.getImageData(0, 0, temp.width, temp.height).data;
+
+    const r = new Array(256).fill(0), g = new Array(256).fill(0), b = new Array(256).fill(0);
+    for (let i = 0; i < pixels.length; i += 4) { r[pixels[i]]++; g[pixels[i+1]]++; b[pixels[i+2]]++; }
+    const maxFreq = Math.max(...r, ...g, ...b, 1);
+
+    hctx.fillStyle = "#070a14";
+    hctx.fillRect(0, 0, w, h);
+    hctx.globalCompositeOperation = "screen";
+    drawHistCurve(hctx, r, maxFreq, w, h, "#ef4444");
+    drawHistCurve(hctx, g, maxFreq, w, h, "#39ff14");
+    drawHistCurve(hctx, b, maxFreq, w, h, "#05e6f0");
+    hctx.globalCompositeOperation = "source-over";
+}
+
+function drawHistCurve(hctx, channel, maxFreq, w, h, color) {
+    hctx.beginPath();
+    hctx.strokeStyle = color;
+    for (let i = 0; i < 256; i++) {
+        const x = (i / 255) * w;
+        const y = h - (channel[i] / maxFreq) * (h - 6);
+        if (i === 0) hctx.moveTo(x, y); else hctx.lineTo(x, y);
+    }
+    hctx.stroke();
+}
+
+// --- Edge lens: real Sobel edge-detection kernel, or luminance isolation ---
+const edgesCanvas = document.getElementById("edges");
+const edgesCtx = edgesCanvas.getContext("2d");
+
+function runEdgeLens(img) {
+    edgesCanvas.width = img.width;
+    edgesCanvas.height = img.height;
+    const mode = document.getElementById("edgeMode").value;
+    document.getElementById("group-sobel-threshold").style.display = mode === "sobel" ? "block" : "none";
+
+    const src = ctx.getImageData(0, 0, img.width, img.height);
+    const pixels = src.data;
+
+    if (mode === "luminance") {
+        for (let i = 0; i < pixels.length; i += 4) {
+            const lum = 0.299 * pixels[i] + 0.587 * pixels[i+1] + 0.114 * pixels[i+2];
+            pixels[i] = lum; pixels[i+1] = lum; pixels[i+2] = lum;
+        }
+        edgesCtx.putImageData(src, 0, 0);
+        return;
+    }
+
+    // Sobel: classic 3x3 gradient kernel, thresholded into a binary edge map
+    const w = img.width, h = img.height;
+    const threshold = parseInt(document.getElementById("sobelThreshold").value, 10);
+    const gray = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < pixels.length; i += 4) {
+        gray[i/4] = 0.299 * pixels[i] + 0.587 * pixels[i+1] + 0.114 * pixels[i+2];
+    }
+    const out = edgesCtx.createImageData(w, h);
+    const outData = out.data;
+    for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+            const gx = -gray[(y-1)*w+(x-1)] + gray[(y-1)*w+(x+1)] - 2*gray[y*w+(x-1)] + 2*gray[y*w+(x+1)] - gray[(y+1)*w+(x-1)] + gray[(y+1)*w+(x+1)];
+            const gy = -gray[(y-1)*w+(x-1)] - 2*gray[(y-1)*w+x] - gray[(y-1)*w+(x+1)] + gray[(y+1)*w+(x-1)] + 2*gray[(y+1)*w+x] + gray[(y+1)*w+(x+1)];
+            const mag = Math.sqrt(gx*gx + gy*gy) > threshold ? 255 : 0;
+            const idx = (y*w+x)*4;
+            outData[idx] = mag ? 5 : 5; outData[idx+1] = mag ? 230 : 8; outData[idx+2] = mag ? 240 : 16; outData[idx+3] = 255;
+        }
+    }
+    edgesCtx.putImageData(out, 0, 0);
+}
+
+document.getElementById("edgeMode").addEventListener("change", () => { if (lastImg) runEdgeLens(lastImg); });
+document.getElementById("sobelThreshold").addEventListener("input", e => {
+    document.getElementById("val-sobelThreshold").textContent = e.target.value;
+    if (lastImg) runEdgeLens(lastImg);
+});
+
+
+function runDepthMap(img) {
+    const w = img.width, h = img.height;
+    depthCanvas.width = w;
+    depthCanvas.height = h;
+
+    const src = ctx.getImageData(0, 0, w, h);
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < src.data.length; i += 4, p++) {
+        gray[p] = src.data[i] * 0.299 + src.data[i+1] * 0.587 + src.data[i+2] * 0.114;
+    }
+
+    const edge = new Float32Array(w * h);
+    let maxEdge = 1;
+    for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const gx = -gray[idx-w-1] - 2*gray[idx-1] - gray[idx+w-1] + gray[idx-w+1] + 2*gray[idx+1] + gray[idx+w+1];
+            const gy = -gray[idx-w-1] - 2*gray[idx-w] - gray[idx-w+1] + gray[idx+w-1] + 2*gray[idx+w] + gray[idx+w+1];
+            const mag = Math.sqrt(gx*gx + gy*gy);
+            edge[idx] = mag;
+            if (mag > maxEdge) maxEdge = mag;
+        }
+    }
+
+    let depth = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+        const vBias = y / h;
+        for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const e = edge[idx] / maxEdge;
+            const brightBias = 1 - (gray[idx] / 255) * 0.3;
+            let d = 0.5 * vBias + 0.35 * e + 0.15 * brightBias;
+            depth[idx] = Math.min(1, Math.max(0, d));
+        }
+    }
+
+    const smoothPasses = parseInt(document.getElementById("smoothing").value, 10);
+    for (let pass = 0; pass < smoothPasses; pass++) depth = boxBlur(depth, w, h);
+
+    const vis = depthCtx.createImageData(w, h);
+    for (let p = 0; p < depth.length; p++) {
+        const v = Math.round(depth[p] * 255);
+        vis.data[p*4] = v; vis.data[p*4+1] = v; vis.data[p*4+2] = v; vis.data[p*4+3] = 255;
+    }
+    depthCtx.putImageData(vis, 0, 0);
+    return { depth, w, h };
+}
+
+function boxBlur(depth, w, h) {
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let sum = 0, count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                const ny = y + dy;
+                if (ny < 0 || ny >= h) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx;
+                    if (nx < 0 || nx >= w) continue;
+                    sum += depth[ny*w + nx]; count++;
+                }
+            }
+            out[y*w + x] = sum / count;
+        }
+    }
+    return out;
+}
+
+const MAX_SAMPLES = 220000;
+function computeEffectiveStep(w, h, requestedStep) {
+    const requestedSamples = (w / requestedStep) * (h / requestedStep);
+    if (requestedSamples <= MAX_SAMPLES) return requestedStep;
+    return Math.ceil(Math.sqrt((w * h) / MAX_SAMPLES));
+}
+
+// --- Three.js scene ---
+let lidarScene, lidarCamera, lidarRenderer, lidarControls;
+let pointCloud = null, meshObject = null, activeObject = null;
+let lastImg = null, lastDepth = null;
+let lastPositions = null, lastColors = null;
+const lidarContainer = document.getElementById("lidarContainer");
+const flyOverlay = document.getElementById("flyOverlay");
+const flyModeBtn = document.getElementById("flyModeBtn");
+const telemetryBox = document.getElementById("telemetryBox");
+const telemetryCount = document.getElementById("telemetryCount");
+
+let flyControls = null, flyEnabled = false;
+const flyKeys = { forward:false, backward:false, left:false, right:false, up:false, down:false };
+const flyClock = new THREE.Clock();
+const flyMoveSpeed = 180;
+const flyForward = new THREE.Vector3();
+const flyRight = new THREE.Vector3();
+const flyMove = new THREE.Vector3();
+
+function onFlyKeyDown(e) {
+    if (!flyEnabled) return;
+    switch (e.code) {
+        case "KeyW": flyKeys.forward = true; break;
+        case "KeyS": flyKeys.backward = true; break;
+        case "KeyA": flyKeys.left = true; break;
+        case "KeyD": flyKeys.right = true; break;
+        case "Space": flyKeys.up = true; e.preventDefault(); break;
+        case "ShiftLeft": case "ShiftRight": flyKeys.down = true; break;
+    }
+}
+function onFlyKeyUp(e) {
+    switch (e.code) {
+        case "KeyW": flyKeys.forward = false; break;
+        case "KeyS": flyKeys.backward = false; break;
+        case "KeyA": flyKeys.left = false; break;
+        case "KeyD": flyKeys.right = false; break;
+        case "Space": flyKeys.up = false; break;
+        case "ShiftLeft": case "ShiftRight": flyKeys.down = false; break;
+    }
+}
+document.addEventListener("keydown", onFlyKeyDown);
+document.addEventListener("keyup", onFlyKeyUp);
+
+function updateFlyMovement(delta) {
+    if (!flyEnabled) return;
+    lidarCamera.getWorldDirection(flyForward);
+    flyRight.crossVectors(flyForward, lidarCamera.up).normalize();
+    flyMove.set(0,0,0);
+    if (flyKeys.forward) flyMove.addScaledVector(flyForward, 1);
+    if (flyKeys.backward) flyMove.addScaledVector(flyForward, -1);
+    if (flyKeys.right) flyMove.addScaledVector(flyRight, 1);
+    if (flyKeys.left) flyMove.addScaledVector(flyRight, -1);
+    if (flyKeys.up) flyMove.y += 1;
+    if (flyKeys.down) flyMove.y -= 1;
+    if (flyMove.lengthSq() > 0) {
+        flyMove.normalize().multiplyScalar(flyMoveSpeed * delta);
+        lidarCamera.position.add(flyMove);
+    }
+}
+
+flyModeBtn.addEventListener("click", () => { if (flyControls) flyControls.lock(); });
+
+function initLidarScene() {
+    if (lidarRenderer) return;
+    const w = lidarContainer.clientWidth || 600;
+    const h = lidarContainer.clientHeight || 480;
+
+    lidarScene = new THREE.Scene();
+    lidarCamera = new THREE.PerspectiveCamera(60, w / h, 0.1, 5000);
+    lidarCamera.position.set(0, 0, 400);
+
+    lidarRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    lidarRenderer.setSize(w, h);
+    lidarRenderer.setClearColor(0x030109, 1);
+    lidarContainer.insertBefore(lidarRenderer.domElement, telemetryBox);
+
+    const grid = new THREE.GridHelper(700, 40, 0x05e6f0, 0x2a1450);
+    grid.position.y = -180;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.35;
+    lidarScene.add(grid);
+
+    lidarControls = new THREE.OrbitControls(lidarCamera, lidarRenderer.domElement);
+    lidarControls.enableDamping = true;
+    lidarControls.dampingFactor = 0.08;
+    lidarControls.autoRotate = document.getElementById("autoRotate").checked;
+    lidarControls.autoRotateSpeed = 1.2;
+
+    flyControls = new THREE.PointerLockControls(lidarCamera, lidarRenderer.domElement);
+    flyControls.addEventListener("lock", () => {
+        flyEnabled = true;
+        lidarControls.enabled = false;
+        flyOverlay.classList.add("hidden");
+        flyModeBtn.textContent = "🎮 Flying — Esc to exit";
+    });
+    flyControls.addEventListener("unlock", () => {
+        flyEnabled = false;
+        lidarControls.enabled = true;
+        flyModeBtn.textContent = "🎮 Enter Fly Mode (WASD)";
+        if (lastImg) flyOverlay.classList.remove("hidden");
+        const dir = new THREE.Vector3();
+        lidarCamera.getWorldDirection(dir);
+        lidarControls.target.copy(lidarCamera.position).addScaledVector(dir, 150);
+        lidarControls.update();
+    });
+
+    window.addEventListener("resize", onLidarResize);
+    telemetryBox.style.display = "block";
+    animateLidar();
+}
+
+function onLidarResize() {
+    if (!lidarRenderer) return;
+    const nw = lidarContainer.clientWidth, nh = lidarContainer.clientHeight;
+    if (!nw || !nh) return;
+    lidarCamera.aspect = nw / nh;
+    lidarCamera.updateProjectionMatrix();
+    lidarRenderer.setSize(nw, nh);
+}
+
+function animateLidar() {
+    requestAnimationFrame(animateLidar);
+    const delta = flyClock.getDelta();
+    updateFlyMovement(delta);
+    if (lidarControls) lidarControls.update();
+    if (lidarRenderer && lidarScene && lidarCamera) lidarRenderer.render(lidarScene, lidarCamera);
+}
+
+function clearActiveObjects() {
+    if (pointCloud) { lidarScene.remove(pointCloud); pointCloud.geometry.dispose(); pointCloud.material.dispose(); pointCloud = null; }
+    if (meshObject) {
+        lidarScene.remove(meshObject); meshObject.geometry.dispose(); meshObject.material.dispose();
+        if (meshObject.material.map) meshObject.material.map.dispose();
+        meshObject = null;
+    }
+}
+
+function rebuildActive() {
+    if (!lastImg || !lastDepth) return;
+    initLidarScene();
+    const mode = document.getElementById("renderMode").value;
+    if (mode === "mesh") buildMesh(lastImg, lastDepth); else buildPointCloud(lastImg, lastDepth);
+    telemetryCount.textContent = (activeObject.geometry.attributes.position.count).toLocaleString();
+}
+
+function sampleGridParams(w, h) {
+    const requestedStep = parseInt(document.getElementById("density").value, 10);
+    const step = computeEffectiveStep(w, h, requestedStep);
+    const scale = 300 / Math.max(w, h);
+    return { step, scale };
+}
+
+function buildPointCloud(img, depthResult) {
+    const { depth, w, h } = depthResult;
+    const { step, scale } = sampleGridParams(w, h);
+    const depthScale = parseFloat(document.getElementById("depthScale").value);
+    const mono = document.getElementById("monoMode").checked;
+
+    const positions = [], colors = [];
+    const imgData = ctx.getImageData(0, 0, w, h).data;
+
+    for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+            const idx = y * w + x;
+            const px = (x - w/2) * scale;
+            const py = -(y - h/2) * scale;
+            const pz = (depth[idx] - 0.5) * depthScale;
+            positions.push(px, py, pz);
+            const ri = idx * 4;
+            if (mono) {
+                const b = imgData[ri]*0.299 + imgData[ri+1]*0.587 + imgData[ri+2]*0.114;
+                const g = Math.min(1, (b/255) + depth[idx]*0.3);
+                colors.push(0.05, g, 0.15);
+            } else {
+                colors.push(imgData[ri]/255, imgData[ri+1]/255, imgData[ri+2]/255);
+            }
+        }
+    }
+
+    clearActiveObjects();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    const material = new THREE.PointsMaterial({ size: parseFloat(document.getElementById("pointSize").value), vertexColors: true, sizeAttenuation: true });
+    pointCloud = new THREE.Points(geometry, material);
+    lidarScene.add(pointCloud);
+    activeObject = pointCloud;
+    lastPositions = positions; lastColors = colors;
+}
+
+function buildMesh(img, depthResult) {
+    const { depth, w, h } = depthResult;
+    const { step, scale } = sampleGridParams(w, h);
+    const depthScale = parseFloat(document.getElementById("depthScale").value);
+    const cols = Math.floor((w-1)/step) + 1;
+    const rows = Math.floor((h-1)/step) + 1;
+
+    const positions = [], uvs = [], colors = [];
+    const imgData = ctx.getImageData(0, 0, w, h).data;
+    const mono = document.getElementById("monoMode").checked;
+
+    for (let r = 0; r < rows; r++) {
+        const y = Math.min(r*step, h-1);
+        for (let c = 0; c < cols; c++) {
+            const x = Math.min(c*step, w-1);
+            const idx = y*w + x;
+            const px = (x - w/2) * scale;
+            const py = -(y - h/2) * scale;
+            const pz = (depth[idx] - 0.5) * depthScale;
+            positions.push(px, py, pz);
+            uvs.push(x/w, y/h);
+            const ri = idx*4;
+            if (mono) {
+                const b = imgData[ri]*0.299 + imgData[ri+1]*0.587 + imgData[ri+2]*0.114;
+                const g = Math.min(1, (b/255) + depth[idx]*0.3);
+                colors.push(0.05, g, 0.15);
+            } else {
+                colors.push(imgData[ri]/255, imgData[ri+1]/255, imgData[ri+2]/255);
+            }
+        }
+    }
+
+    const indices = [];
+    for (let r = 0; r < rows-1; r++) {
+        for (let c = 0; c < cols-1; c++) {
+            const a = r*cols+c, b = a+1, d = a+cols, e = d+1;
+            indices.push(a, d, b);
+            indices.push(b, d, e);
+        }
+    }
+
+    clearActiveObjects();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    let material;
+    if (mono) {
+        material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    } else {
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.flipY = false;
+        material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+    }
+
+    meshObject = new THREE.Mesh(geometry, material);
+    lidarScene.add(meshObject);
+    activeObject = meshObject;
+    lastPositions = positions; lastColors = colors;
+}
+
+// --- Export (real files, not placeholders) ---
+function downloadBlob(data, filename, type) {
+    const blob = new Blob([data], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function exportGLB() {
+    if (!activeObject) return;
+    if (typeof THREE.GLTFExporter === "undefined") {
+        showToast("GLTFExporter failed to load — check your network connection.");
+        return;
+    }
+    const exporter = new THREE.GLTFExporter();
+    try {
+        exporter.parse(activeObject, function(result) {
+            if (result instanceof ArrayBuffer) downloadBlob(result, "reconstruction.glb", "model/gltf-binary");
+            else downloadBlob(JSON.stringify(result, null, 2), "reconstruction.gltf", "application/json");
+            showToast("GLB exported.");
+        }, { binary: true });
+    } catch (err) {
+        console.error("GLB export failed:", err);
+        showToast("GLB export failed — see console.");
+    }
+}
+
+function exportPLY() {
+    if (!lastPositions || !lastColors) return;
+    const vertexCount = lastPositions.length / 3;
+    let out = `ply
+format ascii 1.0
+element vertex ${vertexCount}
+property float x
+property float y
+property float z
+property uchar red
+property uchar green
+property uchar blue
+end_header
+`;
+    for (let i = 0; i < vertexCount; i++) {
+        const r = Math.max(0, Math.min(255, Math.round(lastColors[i*3]*255)));
+        const g = Math.max(0, Math.min(255, Math.round(lastColors[i*3+1]*255)));
+        const b = Math.max(0, Math.min(255, Math.round(lastColors[i*3+2]*255)));
+        out += `${lastPositions[i*3]} ${lastPositions[i*3+1]} ${lastPositions[i*3+2]} ${r} ${g} ${b}\n`;
+    }
+    downloadBlob(out, "pointcloud.ply", "text/plain");
+    showToast("PLY exported.");
+}
+
+document.getElementById("exportGlbBtn").addEventListener("click", exportGLB);
+document.getElementById("exportPlyBtn").addEventListener("click", exportPLY);
+
+// --- Live controls ---
+document.getElementById("renderMode").addEventListener("change", rebuildActive);
+document.getElementById("density").addEventListener("change", e => { document.getElementById("val-density").textContent = e.target.value; rebuildActive(); });
+document.getElementById("depthScale").addEventListener("input", e => { document.getElementById("val-depthScale").textContent = e.target.value; rebuildActive(); });
+document.getElementById("monoMode").addEventListener("change", rebuildActive);
+document.getElementById("smoothing").addEventListener("input", e => {
+    document.getElementById("val-smoothing").textContent = e.target.value;
+    if (lastImg) { lastDepth = runDepthMap(lastImg); rebuildActive(); }
+});
+document.getElementById("pointSize").addEventListener("input", e => {
+    document.getElementById("val-pointSize").textContent = parseFloat(e.target.value).toFixed(1);
+    if (pointCloud) pointCloud.material.size = parseFloat(e.target.value);
+});
+document.getElementById("autoRotate").addEventListener("change", e => { if (lidarControls) lidarControls.autoRotate = e.target.checked; });
+
+// --- Real EXIF panel + scoring (no fabricated values) ---
+function renderExifPanel(data) {
+    const exifMatrix = document.getElementById("exifMatrix");
+    const rows = [
+        ["Camera Make/Model", data.Make ? `${data.Make} ${data.Model || ""}`.trim() : null],
+        ["Date Taken", data.DateTimeOriginal || null],
+        ["GPS Latitude", data.GPSLatitude ? data.GPSLatitude.join(" ") + (data.GPSLatitudeRef ? " " + data.GPSLatitudeRef : "") : null],
+        ["GPS Longitude", data.GPSLongitude ? data.GPSLongitude.join(" ") + (data.GPSLongitudeRef ? " " + data.GPSLongitudeRef : "") : null],
+        ["Software Tag", data.Software || null],
+    ];
+    exifMatrix.innerHTML = rows.map(([label, val]) => {
+        const isSoftware = label === "Software Tag";
+        const cls = val ? (isSoftware ? "flag" : "") : "absent";
+        return `<li class="meta-item"><span class="meta-label">${label}</span><span class="meta-value ${cls}">${val ? val : "Not present"}</span></li>`;
+    }).join("");
+}
+
+function analyze(data, file, img) {
+    let score = 100;
+    const flags = [];
+
+    if (Object.keys(data).length === 0) { flags.push({ t: "⚠️ Metadata missing", c: "warn" }); score -= 20; }
+    if (!data.Make) { flags.push({ t: "⚠️ No camera info", c: "warn" }); score -= 10; }
+    if (data.Software) { flags.push({ t: `🛠 Edited: ${data.Software}`, c: "flag" }); score -= 25; }
+    if (!data.Make && !data.DateTimeOriginal) { flags.push({ t: "🤖 Possible AI-generated", c: "flag" }); score -= 25; }
+    if (file.name.toLowerCase().includes("edit") || file.name.toLowerCase().includes("ai")) {
+        flags.push({ t: "🧠 Suspicious filename", c: "flag" }); score -= 10;
+    }
+
+    score = Math.max(0, Math.min(100, score));
+    let verdict = score > 75 ? "Likely Authentic" : score > 45 ? "Possibly Modified" : "Highly Suspicious";
+    let color = score > 75 ? "var(--green)" : score > 45 ? "var(--yellow)" : "var(--magenta)";
+
+    document.getElementById("verdictValue").style.color = color;
+    document.getElementById("verdictValue").textContent = verdict;
+    document.getElementById("verdictScore").textContent = `Score: ${score}/100`;
+    document.getElementById("flagList").innerHTML = flags.length
+        ? flags.map(f => `<div class="meta-value ${f.c}" style="text-align:left; margin-bottom:0.3rem;">${f.t}</div>`).join("")
+        : `<div class="meta-value" style="text-align:left; color:var(--green);">✅ No flags raised</div>`;
+
+    renderExifPanel(data);
+
+    processingStatus.textContent = "Analysis Complete";
+    processingStatus.className = "status-badge done";
+}
+</script>
+
+<!-- Batch EXIF Search mode — self-contained app logic, scoped by its own IIFE -->
+<script>
+
+// ---- EXIF Search app logic ----
+(function () {
+    const dropZone = document.getElementById("batchDropZone");
+    const grid = document.getElementById("grid");
+    const emptyState = document.getElementById("emptyState");
+    const countLine = document.getElementById("countLine");
+    const searchInput = document.getElementById("searchInput");
+    const sortSelect = document.getElementById("sortSelect");
+    const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const exportJsonBtn = document.getElementById("exportJsonBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const overlay = document.getElementById("overlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalImg = document.getElementById("modalImg");
+    const modalSummary = document.getElementById("modalSummary");
+    const rawToggle = document.getElementById("rawToggle");
+    const rawBox = document.getElementById("rawBox");
+    const modalClose = document.getElementById("modalClose");
+    const modalStripBtn = document.getElementById("modalStripBtn");
+    const gridViewBtn = document.getElementById("gridViewBtn");
+    const mapViewBtn = document.getElementById("mapViewBtn");
+    const mapContainer = document.getElementById("mapContainer");
+    const stripAllBtn = document.getElementById("stripAllBtn");
+    const stripStatus = document.getElementById("stripStatus");
+
+    // Each entry: { id, file, name, thumbUrl, data (raw exif tags), flags, camera, dateTaken, gps: {lat, lon} | null, software, searchBlob }
+    let items = [];
+    let nextId = 1;
+    const activeFilters = new Set();
+    let viewMode = "grid"; // "grid" | "map"
+    let currentModalEntry = null;
+    let leafletMap = null;
+    let leafletMarkersLayer = null;
+
+    // ---------- file intake ----------
+
+    dropZone.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*,.heic,.heif";
+        input.multiple = true;
+        input.onchange = (e) => handleFiles(e.target.files);
+        input.click();
+    });
+
+    dropZone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            dropZone.click();
+        }
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+        dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        handleFiles(files);
+    });
+
+    function isHeicFile(file) {
+        const type = (file.type || "").toLowerCase();
+        if (type === "image/heic" || type === "image/heif" || type === "image/heic-sequence" || type === "image/heif-sequence") return true;
+        const name = (file.name || "").toLowerCase();
+        return name.endsWith(".heic") || name.endsWith(".heif");
+    }
+
+    function handleFiles(fileList) {
+        const files = Array.from(fileList).filter((f) => (f.type && f.type.startsWith("image/")) || isHeicFile(f));
+        if (!files.length) return;
+        files.forEach((f) => (isHeicFile(f) ? processHeicFile(f) : processFile(f)));
+    }
+
+    function processFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                EXIF.getData(img, function () {
+                    const data = EXIF.getAllTags(this) || {};
+                    const dHash = computeDHash(img);
+                    const entry = buildEntry(file, img.src, data, undefined, dHash);
+                    items.push(entry);
+                    updateDuplicateGroups();
+                    render();
+                });
+            };
+            img.onerror = () => {
+                const entry = buildEntry(file, null, {}, "Could not load this image.");
+                items.push(entry);
+                updateDuplicateGroups();
+                render();
+            };
+            img.src = e.target.result;
+        };
+        reader.onerror = () => {
+            const entry = buildEntry(file, null, {}, "Could not read this file.");
+            items.push(entry);
+            updateDuplicateGroups();
+            render();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // HEIC/HEIF files are ISOBMFF containers, not JPEGs, so neither <img> (in most
+    // non-Safari browsers) nor EXIF.js can read them directly. We take two independent
+    // paths that each degrade gracefully on their own:
+    //   1. Walk the HEIF box structure ourselves to pull the 'Exif' item's raw TIFF bytes
+    //      straight out of the original file — no decode needed, so this works even if
+    //      the browser can't render the image at all.
+    //   2. Use heic2any (WASM) to decode pixels into a JPEG purely for the on-screen
+    //      preview/thumbnail. This does NOT feed the metadata search — that always comes
+    //      from path 1, extracted from the untouched original bytes.
+    function processHeicFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const buffer = e.target.result;
+            let data = {};
+            try {
+                data = parseHeicExif(buffer) || {};
+            } catch (err) {
+                data = {};
+            }
+
+            function finish(thumbUrl, warnText) {
+                if (!thumbUrl) {
+                    const entry = buildEntry(file, null, data, null);
+                    if (warnText) entry.flags.unshift({ type: "warn", text: warnText });
+                    items.push(entry);
+                    updateDuplicateGroups();
+                    render();
+                    return;
+                }
+                const img = new Image();
+                img.onload = () => {
+                    const dHash = computeDHash(img);
+                    const entry = buildEntry(file, thumbUrl, data, null, dHash);
+                    if (warnText) entry.flags.unshift({ type: "warn", text: warnText });
+                    items.push(entry);
+                    updateDuplicateGroups();
+                    render();
+                };
+                img.onerror = () => finish(null, "HEIC preview failed to load — metadata is still searchable below");
+                img.src = thumbUrl;
+            }
+
+            if (typeof heic2any === "undefined") {
+                finish(null, "HEIC preview unavailable (converter script didn't load) — metadata is still searchable");
+                return;
+            }
+
+            heic2any({ blob: file, toType: "image/jpeg", quality: 0.85 })
+                .then((converted) => {
+                    const outBlob = Array.isArray(converted) ? converted[0] : converted;
+                    const fr = new FileReader();
+                    fr.onload = (ev) => finish(ev.target.result, "HEIC — preview converted to JPEG client-side; original file is untouched");
+                    fr.onerror = () => finish(null, "HEIC preview conversion failed — metadata is still searchable");
+                    fr.readAsDataURL(outBlob);
+                })
+                .catch(() => {
+                    finish(null, "HEIC preview conversion failed — metadata is still searchable");
+                });
+        };
+        reader.onerror = () => {
+            const entry = buildEntry(file, null, {}, "Could not read this file.");
+            items.push(entry);
+            updateDuplicateGroups();
+            render();
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    // ---------- HEIC/HEIF container parsing (for EXIF extraction without full decode) ----------
+    // HEIC is an ISOBMFF box structure. To find the EXIF payload we walk: top-level 'meta'
+    // box -> 'iinf' (which item ID is type 'Exif') -> 'iloc' (where that item's bytes live).
+    // Any parsing failure anywhere in here just falls back to an empty tag set rather than
+    // throwing, since a missing EXIF item is a normal, common case (not an error).
+
+    function readHeifBoxes(view, start, end) {
+        const boxes = [];
+        let offset = start;
+        while (offset + 8 <= end) {
+            let size = view.getUint32(offset, false);
+            const type = String.fromCharCode(
+                view.getUint8(offset + 4), view.getUint8(offset + 5),
+                view.getUint8(offset + 6), view.getUint8(offset + 7)
+            );
+            let headerSize = 8;
+            if (size === 1) {
+                if (offset + 16 > end) break;
+                const hi = view.getUint32(offset + 8, false);
+                const lo = view.getUint32(offset + 12, false);
+                size = hi * 4294967296 + lo;
+                headerSize = 16;
+            } else if (size === 0) {
+                size = end - offset;
+            }
+            if (size < headerSize || offset + size > end) break;
+            boxes.push({ type, start: offset + headerSize, end: offset + size });
+            offset += size;
+        }
+        return boxes;
+    }
+
+    function findHeifBox(boxes, type) {
+        return boxes.find((b) => b.type === type) || null;
+    }
+
+    function parseHeicExif(buffer) {
+        try {
+            const view = new DataView(buffer);
+            const top = readHeifBoxes(view, 0, buffer.byteLength);
+            const meta = findHeifBox(top, "meta");
+            if (!meta) return {};
+            const metaChildren = readHeifBoxes(view, meta.start + 4, meta.end); // +4 skips meta's FullBox version/flags
+            const iinf = findHeifBox(metaChildren, "iinf");
+            const iloc = findHeifBox(metaChildren, "iloc");
+            if (!iinf || !iloc) return {};
+
+            // ---- iinf: find the item_ID whose item_type is 'Exif' ----
+            let p = iinf.start;
+            const iinfVersion = view.getUint8(p);
+            p += 4;
+            const entryCount = iinfVersion === 0 ? view.getUint16(p, false) : view.getUint32(p, false);
+            p += iinfVersion === 0 ? 2 : 4;
+            let exifItemId = null;
+            for (let i = 0; i < entryCount && p + 8 <= iinf.end; i++) {
+                const size = view.getUint32(p, false);
+                const type = String.fromCharCode(view.getUint8(p + 4), view.getUint8(p + 5), view.getUint8(p + 6), view.getUint8(p + 7));
+                if (type !== "infe" || size < 16) break;
+                const infeStart = p + 8;
+                const infeVersion = view.getUint8(infeStart);
+                if (infeVersion >= 2) {
+                    const idFieldSize = infeVersion === 2 ? 2 : 4;
+                    const itemId = infeVersion === 2 ? view.getUint16(infeStart + 4, false) : view.getUint32(infeStart + 4, false);
+                    const typeOffset = infeStart + 4 + idFieldSize + 2; // +2 skips item_protection_index
+                    const itemType = String.fromCharCode(
+                        view.getUint8(typeOffset), view.getUint8(typeOffset + 1),
+                        view.getUint8(typeOffset + 2), view.getUint8(typeOffset + 3)
+                    );
+                    if (itemType === "Exif") {
+                        exifItemId = itemId;
+                        break;
+                    }
+                }
+                p += size;
+            }
+            if (exifItemId === null) return {};
+
+            // ---- iloc: find the byte range for exifItemId ----
+            let q = iloc.start;
+            const ilocVersion = view.getUint8(q);
+            const sizesByte1 = view.getUint8(q + 4);
+            const sizesByte2 = view.getUint8(q + 5);
+            const offsetSize = sizesByte1 >> 4;
+            const lengthSize = sizesByte1 & 0x0f;
+            const baseOffsetSize = sizesByte2 >> 4;
+            const indexSize = (ilocVersion === 1 || ilocVersion === 2) ? (sizesByte2 & 0x0f) : 0;
+            q += 6;
+            let itemCount;
+            if (ilocVersion < 2) { itemCount = view.getUint16(q, false); q += 2; }
+            else { itemCount = view.getUint32(q, false); q += 4; }
+
+            const readUint = (size) => {
+                let val = 0;
+                if (size === 8) {
+                    val = view.getUint32(q, false) * 4294967296 + view.getUint32(q + 4, false);
+                } else if (size === 4) {
+                    val = view.getUint32(q, false);
+                } else if (size === 2) {
+                    val = view.getUint16(q, false);
+                } else if (size === 1) {
+                    val = view.getUint8(q);
+                }
+                q += size;
+                return val;
+            };
+
+            let foundOffset = null, foundLength = null;
+            for (let i = 0; i < itemCount; i++) {
+                let itemId;
+                if (ilocVersion < 2) { itemId = view.getUint16(q, false); q += 2; }
+                else { itemId = view.getUint32(q, false); q += 4; }
+                if (ilocVersion === 1 || ilocVersion === 2) q += 2; // construction_method
+                q += 2; // data_reference_index
+                const baseOffset = readUint(baseOffsetSize);
+                const extentCount = view.getUint16(q, false); q += 2;
+                for (let e = 0; e < extentCount; e++) {
+                    if (indexSize > 0) q += indexSize;
+                    const extentOffset = readUint(offsetSize);
+                    const extentLength = readUint(lengthSize);
+                    if (itemId === exifItemId && foundOffset === null) {
+                        foundOffset = baseOffset + extentOffset;
+                        foundLength = extentLength;
+                    }
+                }
+            }
+            if (foundOffset === null || !foundLength || foundOffset + 4 > buffer.byteLength) return {};
+
+            // Exif item payload = 4-byte big-endian tiff header offset, then the raw TIFF.
+            const tiffHeaderOffset = view.getUint32(foundOffset, false);
+            const tiffStart = foundOffset + 4 + tiffHeaderOffset;
+            const tiffLength = foundLength - 4 - tiffHeaderOffset;
+            if (tiffStart < 0 || tiffLength <= 0 || tiffStart + tiffLength > buffer.byteLength) return {};
+
+            // Wrap it as "Exif\0\0" + TIFF, the shape EXIF.readFromTiffBuffer expects.
+            const marker = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0x00, 0x00]);
+            const tiffBytes = new Uint8Array(buffer, tiffStart, tiffLength);
+            const synthetic = new Uint8Array(marker.length + tiffBytes.length);
+            synthetic.set(marker, 0);
+            synthetic.set(tiffBytes, marker.length);
+
+            return (typeof EXIF !== "undefined" && EXIF.readFromTiffBuffer) ? EXIF.readFromTiffBuffer(synthetic.buffer) : {};
+        } catch (err) {
+            return {};
+        }
+    }
+
+    // ---------- perceptual hashing / duplicate detection ----------
+    // dHash: shrink to a tiny 9x8 grayscale grid and record whether each pixel is
+    // brighter than its right neighbor. Two images that look alike produce hashes
+    // that differ in only a handful of bits, even after re-saving/resizing/light
+    // edits — unlike a file hash, which changes completely on any byte edit.
+
+    const DHASH_W = 9;
+    const DHASH_H = 8;
+    const DUPLICATE_THRESHOLD = 8; // max differing bits (out of 64) to call it a likely duplicate
+
+    function computeDHash(img) {
+        try {
+            const canvas = document.createElement("canvas");
+            canvas.width = DHASH_W;
+            canvas.height = DHASH_H;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, DHASH_W, DHASH_H);
+            const px = ctx.getImageData(0, 0, DHASH_W, DHASH_H).data;
+            const gray = [];
+            for (let i = 0; i < DHASH_W * DHASH_H; i++) {
+                const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+                gray.push(0.299 * r + 0.587 * g + 0.114 * b);
+            }
+            let hash = "";
+            for (let row = 0; row < DHASH_H; row++) {
+                for (let col = 0; col < DHASH_W - 1; col++) {
+                    hash += gray[row * DHASH_W + col] > gray[row * DHASH_W + col + 1] ? "1" : "0";
+                }
+            }
+            return hash;
+        } catch (err) {
+            return null; // e.g. tainted canvas — just skip dup detection for this one
+        }
+    }
+
+    function hammingDistance(a, b) {
+        let d = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+        return d;
+    }
+
+    function updateDuplicateGroups() {
+        items.forEach((e) => { e.duplicateOf = []; });
+        for (let i = 0; i < items.length; i++) {
+            if (!items[i].dHash) continue;
+            for (let j = i + 1; j < items.length; j++) {
+                if (!items[j].dHash) continue;
+                const dist = hammingDistance(items[i].dHash, items[j].dHash);
+                if (dist <= DUPLICATE_THRESHOLD) {
+                    items[i].duplicateOf.push({ entry: items[j], distance: dist });
+                    items[j].duplicateOf.push({ entry: items[i], distance: dist });
+                }
+            }
+        }
+    }
+
+    // ---------- analysis (per-image, same forensic logic as before, extended) ----------
+
+    function toNumber(value) {
+        if (typeof value === "number") return value;
+        if (value && typeof value === "object" && "numerator" in value && "denominator" in value) {
+            return value.denominator === 0 ? 0 : value.numerator / value.denominator;
+        }
+        return Number(value) || 0;
+    }
+
+    function convertGPS(coord, ref) {
+        if (!Array.isArray(coord) || coord.length < 3) return null;
+        const d = toNumber(coord[0]);
+        const m = toNumber(coord[1]);
+        const s = toNumber(coord[2]);
+        const result = d + m / 60 + s / 3600;
+        return ref === "S" || ref === "W" ? -result : result;
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function buildEntry(file, thumbUrl, data, loadError, dHash) {
+        const flags = []; // { type: 'safe'|'warn'|'flag', text }
+        const hasCamera = !!data.Make;
+        const isEmpty = Object.keys(data).length === 0;
+        let camera = "";
+        let dateTaken = "";
+        let gps = null;
+        let software = "";
+
+        if (loadError) {
+            flags.push({ type: "flag", text: loadError });
+        } else if (isEmpty) {
+            flags.push({ type: "warn", text: "Metadata stripped or screenshot" });
+        } else if (hasCamera) {
+            camera = `${data.Make || ""} ${data.Model || ""}`.trim();
+            flags.push({ type: "safe", text: `Camera: ${camera}` });
+        } else {
+            flags.push({ type: "warn", text: "No camera info — possible screenshot or edited image" });
+        }
+
+        if (data.Software) {
+            software = String(data.Software);
+            flags.push({ type: "flag", text: `Edited with: ${software}` });
+        }
+
+        if (data.DateTimeOriginal) {
+            dateTaken = String(data.DateTimeOriginal);
+            flags.push({ type: "safe", text: `Taken: ${dateTaken}` });
+        }
+
+        if (data.GPSLatitude && data.GPSLongitude) {
+            const lat = convertGPS(data.GPSLatitude, data.GPSLatitudeRef);
+            const lon = convertGPS(data.GPSLongitude, data.GPSLongitudeRef);
+            if (lat !== null && lon !== null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
+                gps = { lat, lon };
+                flags.push({ type: "flag", text: "Location found" });
+            }
+        }
+
+        // Build a flattened search blob across filename + all raw tag values
+        const tagText = Object.keys(data)
+            .map((k) => `${k} ${typeof data[k] === "object" ? JSON.stringify(data[k]) : data[k]}`)
+            .join(" ");
+        const searchBlob = `${file.name} ${camera} ${software} ${dateTaken} ${tagText}`.toLowerCase();
+
+        return {
+            id: nextId++,
+            file,
+            name: file.name,
+            thumbUrl,
+            data,
+            flags,
+            camera,
+            dateTaken,
+            gps,
+            software,
+            hasCamera,
+            searchBlob,
+            dHash: dHash || null,
+            duplicateOf: [],
+        };
+    }
+
+    // ---------- filtering / sorting / rendering ----------
+
+    function matchesFilters(entry) {
+        if (activeFilters.has("gps") && !entry.gps) return false;
+        if (activeFilters.has("edited") && !entry.software) return false;
+        if (activeFilters.has("duplicate") && (!entry.duplicateOf || entry.duplicateOf.length === 0)) return false;
+        if (activeFilters.has("noCamera") && entry.hasCamera) return false;
+        if (activeFilters.has("hasCamera") && !entry.hasCamera) return false;
+        return true;
+    }
+
+    function matchesSearch(entry, query) {
+        if (!query) return true;
+        return entry.searchBlob.includes(query.toLowerCase());
+    }
+
+    function sortEntries(list) {
+        const mode = sortSelect.value;
+        const copy = list.slice();
+        copy.sort((a, b) => {
+            switch (mode) {
+                case "name-asc":
+                    return a.name.localeCompare(b.name);
+                case "name-desc":
+                    return b.name.localeCompare(a.name);
+                case "date-desc":
+                    return (b.dateTaken || "").localeCompare(a.dateTaken || "");
+                case "date-asc":
+                    return (a.dateTaken || "").localeCompare(b.dateTaken || "");
+                case "camera-asc":
+                    return (a.camera || "").localeCompare(b.camera || "");
+                default:
+                    return 0;
+            }
+        });
+        return copy;
+    }
+
+    function getVisibleItems() {
+        const query = searchInput.value.trim();
+        return sortEntries(items.filter((e) => matchesFilters(e) && matchesSearch(e, query)));
+    }
+
+    function render() {
+        const visible = getVisibleItems();
+        grid.innerHTML = "";
+
+        if (items.length === 0) {
+            emptyState.style.display = "block";
+            emptyState.textContent = "No images yet — add some above to start searching their metadata.";
+            countLine.textContent = "";
+            if (viewMode === "map") renderMap(visible);
+            return;
+        }
+
+        if (visible.length === 0) {
+            emptyState.style.display = "block";
+            emptyState.textContent = "No images match your search or filters.";
+        } else {
+            emptyState.style.display = "none";
+        }
+
+        countLine.textContent = `Showing ${visible.length} of ${items.length} image${items.length === 1 ? "" : "s"}`;
+
+        if (viewMode === "map") {
+            renderMap(visible);
+            return;
+        }
+
+        visible.forEach((entry) => {
+            const card = document.createElement("div");
+            card.className = "card";
+            card.tabIndex = 0;
+            card.setAttribute("role", "button");
+            card.setAttribute("aria-label", `View metadata for ${entry.name}`);
+
+            const badgeHtml = entry.flags
+                .slice(0, 3)
+                .map((f) => `<span class="badge ${f.type}">${escapeHtml(f.text)}</span>`)
+                .join("");
+
+            const dupBadgeHtml = entry.duplicateOf && entry.duplicateOf.length
+                ? `<span class="badge warn">🧬 ${entry.duplicateOf.length} possible dup${entry.duplicateOf.length === 1 ? "" : "s"}</span>`
+                : "";
+
+            card.innerHTML = `
+                ${entry.thumbUrl ? `<img class="thumb" src="${entry.thumbUrl}" alt="${escapeHtml(entry.name)}">` : `<div class="thumb"></div>`}
+                <div class="meta">
+                    <div class="fname">${escapeHtml(entry.name)}</div>
+                    <div class="sub">${escapeHtml(entry.camera || "Unknown camera")}${entry.dateTaken ? " · " + escapeHtml(entry.dateTaken) : ""}</div>
+                    <div class="badges">${badgeHtml}${dupBadgeHtml}</div>
+                </div>
+            `;
+
+            card.addEventListener("click", () => openModal(entry));
+            card.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openModal(entry);
+                }
+            });
+
+            grid.appendChild(card);
+        });
+    }
+
+    // ---------- map view ----------
+
+    function ensureMap() {
+        if (leafletMap) return leafletMap;
+        leafletMap = L.map(mapContainer, { worldCopyJump: true }).setView([20, 0], 2);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "&copy; OpenStreetMap contributors",
+            maxZoom: 19,
+        }).addTo(leafletMap);
+        leafletMarkersLayer = (typeof L.markerClusterGroup === "function")
+            ? L.markerClusterGroup({ maxClusterRadius: 50, spiderfyOnMaxZoom: true })
+            : L.layerGroup();
+        leafletMarkersLayer.addTo(leafletMap);
+        return leafletMap;
+    }
+
+    function renderMap(visible) {
+        const map = ensureMap();
+        leafletMarkersLayer.clearLayers();
+
+        const geotagged = visible.filter((e) => e.gps);
+
+        if (geotagged.length === 0) {
+            emptyState.style.display = "block";
+            emptyState.textContent = items.length === 0
+                ? "No images yet — add some above to start searching their metadata."
+                : "None of the visible images have GPS data to plot.";
+        } else {
+            emptyState.style.display = "none";
+        }
+
+        const bounds = [];
+        geotagged.forEach((entry) => {
+            const marker = L.marker([entry.gps.lat, entry.gps.lon]);
+            const popupDiv = document.createElement("div");
+            popupDiv.className = "map-popup";
+            popupDiv.innerHTML = `
+                ${entry.thumbUrl ? `<img src="${entry.thumbUrl}" alt="${escapeHtml(entry.name)}">` : ""}
+                <div class="fname">${escapeHtml(entry.name)}</div>
+                <div>${escapeHtml(entry.camera || "Unknown camera")}${entry.dateTaken ? " · " + escapeHtml(entry.dateTaken) : ""}</div>
+            `;
+            const detailsBtn = document.createElement("button");
+            detailsBtn.textContent = "View details";
+            detailsBtn.addEventListener("click", () => openModal(entry));
+            popupDiv.appendChild(detailsBtn);
+
+            marker.bindPopup(popupDiv);
+            marker.addTo(leafletMarkersLayer);
+            bounds.push([entry.gps.lat, entry.gps.lon]);
+        });
+
+        if (bounds.length === 1) {
+            map.setView(bounds[0], 13);
+        } else if (bounds.length > 1) {
+            map.fitBounds(bounds, { padding: [30, 30] });
+        }
+
+        // Leaflet needs a nudge to size correctly after being unhidden
+        setTimeout(() => map.invalidateSize(), 50);
+    }
+
+    function setViewMode(mode) {
+        viewMode = mode;
+        const isMap = mode === "map";
+        grid.style.display = isMap ? "none" : "grid";
+        mapContainer.style.display = isMap ? "block" : "none";
+        gridViewBtn.classList.toggle("active", !isMap);
+        gridViewBtn.setAttribute("aria-pressed", String(!isMap));
+        mapViewBtn.classList.toggle("active", isMap);
+        mapViewBtn.setAttribute("aria-pressed", String(isMap));
+        render();
+    }
+
+    gridViewBtn.addEventListener("click", () => setViewMode("grid"));
+    mapViewBtn.addEventListener("click", () => setViewMode("map"));
+
+    searchInput.addEventListener("input", render);
+    sortSelect.addEventListener("change", render);
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+            const key = chip.dataset.filter;
+            if (activeFilters.has(key)) {
+                activeFilters.delete(key);
+                chip.classList.remove("active");
+            } else {
+                activeFilters.add(key);
+                chip.classList.add("active");
+            }
+            render();
+        });
+    });
+
+    clearBtn.addEventListener("click", () => {
+        items = [];
+        activeFilters.clear();
+        document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+        searchInput.value = "";
+        render();
+    });
+
+    // ---------- modal ----------
+
+    function openModal(entry) {
+        currentModalEntry = entry;
+        modalTitle.textContent = entry.name;
+        modalStripBtn.textContent = "🧹 Strip metadata & download";
+        modalStripBtn.disabled = false;
+        if (entry.thumbUrl) {
+            modalImg.src = entry.thumbUrl;
+            modalImg.style.display = "block";
+        } else {
+            modalImg.style.display = "none";
+        }
+
+        let summaryHtml = "";
+        entry.flags.forEach((f) => {
+            const cls = f.type === "safe" ? "safe-text" : f.type === "warn" ? "warn-text" : "flag-text";
+            const icon = f.type === "safe" ? "✅" : f.type === "warn" ? "⚠️" : "🔺";
+            summaryHtml += `<div><span class="${cls}">${icon} ${escapeHtml(f.text)}</span></div>`;
+        });
+        if (entry.gps) {
+            const link = `https://www.google.com/maps?q=${entry.gps.lat},${entry.gps.lon}`;
+            summaryHtml += `<div>📍 <a href="${link}" target="_blank" rel="noopener">View on map (${entry.gps.lat.toFixed(5)}, ${entry.gps.lon.toFixed(5)})</a></div>`;
+        }
+        if (entry.duplicateOf && entry.duplicateOf.length) {
+            summaryHtml += `<div style="margin-top:10px;"><strong>🧬 Possible duplicates:</strong></div>`;
+            entry.duplicateOf
+                .slice()
+                .sort((a, b) => a.distance - b.distance)
+                .forEach((d) => {
+                    const similarity = Math.max(0, Math.round(100 - (d.distance / 64) * 100));
+                    summaryHtml += `
+                        <div class="dup-jump-btn" data-entry-id="${d.entry.id}" style="display:flex;align-items:center;gap:8px;margin-top:6px;cursor:pointer;">
+                            ${d.entry.thumbUrl ? `<img src="${d.entry.thumbUrl}" style="width:40px;height:30px;object-fit:cover;border-radius:4px;flex-shrink:0;">` : ""}
+                            <span>${escapeHtml(d.entry.name)} — ~${similarity}% similar</span>
+                        </div>`;
+                });
+        }
+        modalSummary.innerHTML = summaryHtml || "<em>No metadata flags for this image.</em>";
+        modalSummary.querySelectorAll(".dup-jump-btn").forEach((row) => {
+            row.addEventListener("click", () => {
+                const target = items.find((it) => it.id === Number(row.dataset.entryId));
+                if (target) openModal(target);
+            });
+        });
+
+        let rawHtml = "";
+        const keys = Object.keys(entry.data);
+        if (keys.length === 0) {
+            rawHtml = "<em>No raw EXIF tags found.</em>";
+        } else {
+            keys.forEach((key) => {
+                const val = typeof entry.data[key] === "object" ? JSON.stringify(entry.data[key]) : entry.data[key];
+                rawHtml += `${escapeHtml(key)}: ${escapeHtml(String(val))}<br>`;
+            });
+        }
+        rawBox.innerHTML = rawHtml;
+        rawBox.classList.remove("open");
+        rawToggle.textContent = "Show raw metadata";
+
+        overlay.classList.add("open");
+    }
+
+    rawToggle.addEventListener("click", () => {
+        const isOpen = rawBox.classList.toggle("open");
+        rawToggle.textContent = isOpen ? "Hide raw metadata" : "Show raw metadata";
+    });
+
+    modalClose.addEventListener("click", () => overlay.classList.remove("open"));
+    overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) overlay.classList.remove("open");
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") overlay.classList.remove("open");
+    });
+
+    // ---------- strip metadata ----------
+
+    function isJpegBuffer(buffer) {
+        if (buffer.byteLength < 4) return false;
+        return new DataView(buffer).getUint16(0) === 0xFFD8;
+    }
+
+    // Losslessly removes EXIF (APP1) and IPTC/Photoshop (APP13) marker segments from a
+    // JPEG's own bytes, leaving every other byte — including the compressed pixel data —
+    // untouched. Unlike a canvas re-draw, this does not recompress the image.
+    function stripJpegMetadata(buffer) {
+        const view = new DataView(buffer);
+        if (view.getUint16(0) !== 0xFFD8) return null;
+        const parts = [new Uint8Array(buffer, 0, 2)]; // SOI
+        let offset = 2;
+
+        while (offset < view.byteLength - 1) {
+            if (view.getUint8(offset) !== 0xFF) break;
+            const marker = view.getUint8(offset + 1);
+
+            // Markers with no length field / payload
+            if (marker === 0xD8 || marker === 0xD9 || (marker >= 0xD0 && marker <= 0xD7) || marker === 0x01) {
+                parts.push(new Uint8Array(buffer, offset, 2));
+                offset += 2;
+                continue;
+            }
+
+            if (offset + 4 > view.byteLength) break;
+            const length = view.getUint16(offset + 2);
+            const isExifOrXmp = marker === 0xE1; // APP1
+            const isPhotoshop = marker === 0xED; // APP13 (IPTC)
+
+            if (!isExifOrXmp && !isPhotoshop) {
+                parts.push(new Uint8Array(buffer, offset, length + 2));
+            }
+
+            if (marker === 0xDA) {
+                // Start of scan — everything after this is compressed image data, not markers
+                const rest = view.byteLength - (offset + 2 + length);
+                parts.push(new Uint8Array(buffer, offset + 2 + length, rest));
+                offset = view.byteLength;
+                break;
+            }
+
+            offset += 2 + length;
+        }
+
+        return new Blob(parts, { type: "image/jpeg" });
+    }
+
+    function isPngBuffer(buffer) {
+        if (buffer.byteLength < 8) return false;
+        const view = new DataView(buffer);
+        return view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a;
+    }
+
+    // Losslessly removes ancillary metadata chunks (tEXt/zTXt/iTXt text fields, eXIf, tIME)
+    // from a PNG's own bytes. Every other chunk — IHDR, PLTE, IDAT, pHYs, IEND, etc. — is
+    // copied through untouched, so the pixel data is never recompressed.
+    const PNG_METADATA_CHUNKS = new Set(["tEXt", "zTXt", "iTXt", "eXIf", "tIME"]);
+
+    function stripPngMetadata(buffer) {
+        if (!isPngBuffer(buffer)) return null;
+        const view = new DataView(buffer);
+        const parts = [new Uint8Array(buffer, 0, 8)]; // PNG signature
+        let offset = 8;
+        while (offset + 8 <= view.byteLength) {
+            const length = view.getUint32(offset, false);
+            const type = String.fromCharCode(
+                view.getUint8(offset + 4), view.getUint8(offset + 5),
+                view.getUint8(offset + 6), view.getUint8(offset + 7)
+            );
+            const chunkTotal = 12 + length; // 4 length + 4 type + data + 4 CRC
+            if (offset + chunkTotal > view.byteLength) break; // malformed tail — keep what we have
+            if (!PNG_METADATA_CHUNKS.has(type)) {
+                parts.push(new Uint8Array(buffer, offset, chunkTotal));
+            }
+            if (type === "IEND") break;
+            offset += chunkTotal;
+        }
+        return new Blob(parts, { type: "image/png" });
+    }
+
+    function isWebpBuffer(buffer) {
+        if (buffer.byteLength < 12) return false;
+        const view = new DataView(buffer);
+        return view.getUint32(0, false) === 0x52494646 /* RIFF */ && view.getUint32(8, false) === 0x57454250 /* WEBP */;
+    }
+
+    // Losslessly removes EXIF and XMP chunks from a WEBP's RIFF container, rewriting only
+    // the RIFF size field to match. The VP8/VP8L/VP8X image chunk (and ALPH/ANIM if present)
+    // is copied through byte-for-byte, so nothing gets recompressed.
+    const WEBP_METADATA_CHUNKS = new Set(["EXIF", "XMP "]);
+
+    function stripWebpMetadata(buffer) {
+        if (!isWebpBuffer(buffer)) return null;
+        const view = new DataView(buffer);
+        const parts = [];
+        let offset = 12; // past "RIFF" + size + "WEBP"
+        while (offset + 8 <= view.byteLength) {
+            const type = String.fromCharCode(
+                view.getUint8(offset), view.getUint8(offset + 1),
+                view.getUint8(offset + 2), view.getUint8(offset + 3)
+            );
+            const length = view.getUint32(offset + 4, true); // WEBP chunk sizes are little-endian
+            const padded = length + (length % 2); // chunks pad to an even length
+            const chunkTotal = 8 + padded;
+            if (offset + chunkTotal > view.byteLength) break;
+            if (!WEBP_METADATA_CHUNKS.has(type)) {
+                parts.push(new Uint8Array(buffer, offset, chunkTotal));
+            }
+            offset += chunkTotal;
+        }
+        const bodySize = parts.reduce((sum, p) => sum + p.byteLength, 0);
+        const header = new Uint8Array(12);
+        const headerView = new DataView(header.buffer);
+        headerView.setUint32(0, 0x52494646, false); // "RIFF"
+        headerView.setUint32(4, 4 + bodySize, true); // size is little-endian
+        headerView.setUint32(8, 0x57454250, false); // "WEBP"
+        return new Blob([header, ...parts], { type: "image/webp" });
+    }
+
+    function stripEntryToBlob(entry, callback) {
+        let buffer;
+        try {
+            buffer = base64ToArrayBuffer(entry.thumbUrl);
+        } catch (err) {
+            callback(null);
+            return;
+        }
+
+        if (isJpegBuffer(buffer)) {
+            const blob = stripJpegMetadata(buffer);
+            if (blob) {
+                callback(blob);
+                return;
+            }
+        }
+
+        if (isPngBuffer(buffer)) {
+            const blob = stripPngMetadata(buffer);
+            if (blob) {
+                callback(blob);
+                return;
+            }
+        }
+
+        if (isWebpBuffer(buffer)) {
+            const blob = stripWebpMetadata(buffer);
+            if (blob) {
+                callback(blob);
+                return;
+            }
+        }
+
+        // Fallback for anything else (GIF, BMP, or a HEIC's converted-JPEG preview that
+        // failed the JPEG path for some reason): redraw through canvas, which naturally
+        // drops ancillary metadata. Note this re-encodes the pixels, so unlike the paths
+        // above it is not lossless.
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0);
+            const mime = (entry.file && entry.file.type) || "image/png";
+            canvas.toBlob((blob) => callback(blob), mime);
+        };
+        img.onerror = () => callback(null);
+        img.src = entry.thumbUrl;
+    }
+
+    function stripFilename(name) {
+        const dot = name.lastIndexOf(".");
+        if (dot <= 0) return name + "-clean";
+        return name.slice(0, dot) + "-clean" + name.slice(dot);
+    }
+
+    modalStripBtn.addEventListener("click", () => {
+        if (!currentModalEntry) return;
+        const entry = currentModalEntry;
+        modalStripBtn.disabled = true;
+        modalStripBtn.textContent = "Stripping…";
+        stripEntryToBlob(entry, (blob) => {
+            modalStripBtn.disabled = false;
+            if (!blob) {
+                modalStripBtn.textContent = "Failed — try again";
+                return;
+            }
+            download(stripFilename(entry.name), blob, blob.type);
+            modalStripBtn.textContent = "✅ Downloaded clean copy";
+        });
+    });
+
+    function uniqueZipName(usedNames, name) {
+        let candidate = name;
+        let n = 1;
+        while (usedNames.has(candidate)) {
+            const dot = name.lastIndexOf(".");
+            candidate = dot > 0 ? `${name.slice(0, dot)}-${n}${name.slice(dot)}` : `${name}-${n}`;
+            n++;
+        }
+        usedNames.add(candidate);
+        return candidate;
+    }
+
+    stripAllBtn.addEventListener("click", () => {
+        const rows = getVisibleItems();
+        if (!rows.length) return;
+        stripAllBtn.disabled = true;
+        let done = 0;
+        let failed = 0;
+        stripStatus.textContent = `Stripping metadata: 0 / ${rows.length}…`;
+
+        if (typeof JSZip === "undefined") {
+            // Fallback if the zip library didn't load: individual staggered downloads,
+            // same as before, so a network hiccup doesn't take the feature out entirely.
+            (function next(i) {
+                if (i >= rows.length) {
+                    stripAllBtn.disabled = false;
+                    stripStatus.textContent = `Done — downloaded ${done} of ${rows.length} clean image${rows.length === 1 ? "" : "s"}.`;
+                    return;
+                }
+                stripEntryToBlob(rows[i], (blob) => {
+                    if (blob) { download(stripFilename(rows[i].name), blob, blob.type); done++; } else failed++;
+                    stripStatus.textContent = `Stripping metadata: ${i + 1} / ${rows.length}…`;
+                    setTimeout(() => next(i + 1), 250);
+                });
+            })(0);
+            return;
+        }
+
+        const zip = new JSZip();
+        const usedNames = new Set();
+
+        (function next(i) {
+            if (i >= rows.length) {
+                if (done === 0) {
+                    stripAllBtn.disabled = false;
+                    stripStatus.textContent = `Nothing to zip — all ${rows.length} image${rows.length === 1 ? "" : "s"} failed to process.`;
+                    return;
+                }
+                stripStatus.textContent = `Zipping ${done} image${done === 1 ? "" : "s"}…`;
+                zip.generateAsync({ type: "blob" }).then((zipBlob) => {
+                    download("exif-search-clean-images.zip", zipBlob, "application/zip");
+                    stripAllBtn.disabled = false;
+                    stripStatus.textContent = `Done — zipped ${done} of ${rows.length} clean image${rows.length === 1 ? "" : "s"}${failed ? ` (${failed} failed)` : ""}.`;
+                });
+                return;
+            }
+            stripEntryToBlob(rows[i], (blob) => {
+                if (blob) {
+                    zip.file(uniqueZipName(usedNames, stripFilename(rows[i].name)), blob);
+                    done++;
+                } else {
+                    failed++;
+                }
+                stripStatus.textContent = `Stripping metadata: ${i + 1} / ${rows.length}…`;
+                next(i + 1);
+            });
+        })(0);
+    });
+
+    // ---------- export ----------
+
+    function csvEscape(val) {
+        const s = String(val === undefined || val === null ? "" : val);
+        if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+        return s;
+    }
+
+    function download(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    exportCsvBtn.addEventListener("click", () => {
+        const rows = getVisibleItems();
+        if (!rows.length) return;
+        const header = ["filename", "camera", "date_taken", "software", "latitude", "longitude", "flags"];
+        const lines = [header.join(",")];
+        rows.forEach((e) => {
+            lines.push(
+                [
+                    csvEscape(e.name),
+                    csvEscape(e.camera),
+                    csvEscape(e.dateTaken),
+                    csvEscape(e.software),
+                    csvEscape(e.gps ? e.gps.lat : ""),
+                    csvEscape(e.gps ? e.gps.lon : ""),
+                    csvEscape(e.flags.map((f) => f.text).join(" | ")),
+                ].join(",")
+            );
+        });
+        download("exif-search-results.csv", lines.join("\n"), "text/csv");
+    });
+
+    exportJsonBtn.addEventListener("click", () => {
+        const rows = getVisibleItems();
+        if (!rows.length) return;
+        const payload = rows.map((e) => ({
+            filename: e.name,
+            camera: e.camera,
+            dateTaken: e.dateTaken,
+            software: e.software,
+            gps: e.gps,
+            flags: e.flags,
+            rawMetadata: e.data,
+        }));
+        download("exif-search-results.json", JSON.stringify(payload, null, 2), "application/json");
+    });
+
+    render();
+})();
+</script>
+
+<!-- Mode switcher wiring -->
+<script>
+const modeForensicsBtn = document.getElementById("modeForensicsBtn");
+const modeBatchBtn = document.getElementById("modeBatchBtn");
+const modeForensicsPanel = document.getElementById("mode-forensics");
+const modeBatchPanel = document.getElementById("mode-batch");
+
+function setMode(mode) {
+    const toForensics = mode === "forensics";
+    modeForensicsPanel.classList.toggle("hidden", !toForensics);
+    modeBatchPanel.classList.toggle("hidden", toForensics);
+    modeForensicsBtn.classList.toggle("active", toForensics);
+    modeBatchBtn.classList.toggle("active", !toForensics);
+    if (!toForensics) {
+        // Give Leaflet a chance to correct its tile layout if the map was
+        // initialized earlier while this panel was hidden (display:none).
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    } else {
+        requestAnimationFrame(onLidarResize);
+    }
+}
+modeForensicsBtn.addEventListener("click", () => setMode("forensics"));
+modeBatchBtn.addEventListener("click", () => setMode("batch"));
+</script>
+
+</body>
+</html>
