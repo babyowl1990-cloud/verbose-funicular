@@ -76,6 +76,8 @@ header {
     border-bottom: 1px solid var(--panel-edge);
     padding: 0.7rem 1.5rem;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     justify-content: space-between;
     align-items: center;
     z-index: 10;
@@ -335,7 +337,7 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
 .scroll-hint { text-align: center; font-size: 10px; color: var(--text-dim); padding: 6px 0 26px; text-transform: uppercase; letter-spacing: 0.08em; }
 
 /* --- Mode switcher (shared top bar) --- */
-.mode-switch { display: flex; gap: 6px; }
+.mode-switch { display: flex; gap: 6px; flex-wrap: wrap; }
 .mode-switch button {
     font-family: 'Orbitron', sans-serif;
     font-size: 0.62rem;
@@ -351,6 +353,68 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
 .mode-switch button:hover { color: var(--text); border-color: var(--cyan); }
 .mode-switch button.active { color: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 8px rgba(5,230,240,0.25); }
 .mode-panel.hidden { display: none !important; }
+
+/* ============================================================
+   Case Board (Detective Cork Board) mode
+   ============================================================ */
+.board-workspace { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+.board-viewport { flex: 1; position: relative; overflow: hidden; background: #06030f; background-image: radial-gradient(rgba(5,230,240,0.06) 1px, transparent 1px); background-size: 22px 22px; cursor: grab; }
+.board-viewport.panning { cursor: grabbing; }
+#boardSurface { position: absolute; top: 0; left: 0; width: 4000px; height: 3000px; transform-origin: 0 0; }
+#boardSvg { position: absolute; top: 0; left: 0; width: 4000px; height: 3000px; pointer-events: none; overflow: visible; }
+.board-link-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; fill: var(--text-dim); }
+
+.board-card {
+    position: absolute;
+    width: 190px;
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 4px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+    cursor: default;
+    user-select: none;
+}
+.board-card.selected { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 6px 18px rgba(0,0,0,0.6); }
+.board-card.link-source { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow), 0 6px 18px rgba(0,0,0,0.6); }
+.board-card-head {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 5px 8px;
+    cursor: grab;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--panel-edge);
+}
+.board-card-head.type-media { color: var(--cyan); }
+.board-card-head.type-meta { color: var(--yellow); }
+.board-card-head.type-audio { color: var(--purple); }
+.board-card-head.type-note { color: var(--magenta); }
+.board-card-head button { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 11px; padding: 0 2px; }
+.board-card-head button:hover { color: var(--magenta); }
+.board-card-body { padding: 7px 8px; font-size: 10.5px; color: var(--text); }
+.board-card-body img, .board-card-body canvas { width: 100%; border-radius: 2px; display: block; margin-bottom: 4px; }
+.board-card-body .kv { display:flex; justify-content:space-between; gap:6px; padding: 1px 0; color: var(--text-dim); }
+.board-card-body .kv span:last-child { color: var(--text); text-align:right; word-break:break-all; }
+.board-card-body textarea { width: 100%; min-height: 60px; background: transparent; border: none; color: var(--text); font-family: 'Share Tech Mono', monospace; font-size: 10.5px; resize: vertical; outline: none; }
+
+.board-toolbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 5; }
+.board-toolbar button {
+    font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 0.04em; text-transform: uppercase;
+    background: rgba(15,8,32,0.9); border: 1px solid var(--panel-edge); color: var(--text-dim);
+    padding: 5px 9px; border-radius: 3px; cursor: pointer;
+}
+.board-toolbar button:hover { color: var(--cyan); border-color: var(--cyan); }
+.board-toolbar button.active { color: var(--cyan); border-color: var(--cyan); }
+.board-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color: var(--text-dim); font-size: 0.8rem; text-transform:uppercase; letter-spacing:0.05em; pointer-events:none; }
+
+.correlation-feed-item { font-size: 10.5px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04); line-height: 1.4; }
+.correlation-feed-item.hardware { color: var(--yellow); }
+.correlation-feed-item.gps { color: var(--cyan); }
+.correlation-feed-item.software { color: var(--magenta); }
+
 
 /* ============================================================
    Batch EXIF Search mode — CSS below is the batch tool's own
@@ -781,6 +845,9 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
     <div class="mode-switch">
         <button id="modeForensicsBtn" class="active">🔬 Single-Image Forensics</button>
         <button id="modeBatchBtn">🗂 Batch EXIF Search</button>
+        <button id="modeVideoBtn">🎬 Video Forensics</button>
+        <button id="modeAudioBtn">🎧 Audio Forensics</button>
+        <button id="modeBoardBtn">🕵️ Case Board</button>
     </div>
     <div id="processingStatus" class="status-badge">System Ready</div>
 </header>
@@ -867,6 +934,9 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
             <button class="tab-btn" data-target="edges">🧿 Edges</button>
             <button class="tab-btn" data-target="depth">🗺 Depth Map</button>
             <button class="tab-btn" data-target="lidar">🌐 LiDAR / 3D</button>
+            <button class="tab-btn" data-target="hex">🔟 Hex / Magic Byte</button>
+            <button class="tab-btn" data-target="aberration">🎨 Aberration</button>
+            <button class="tab-btn" data-target="prnu">📡 PRNU</button>
         </div>
         <div class="view-container">
             <div class="view-pane active empty" data-pane="source" id="pane-source">Drop an image to begin analysis...</div>
@@ -874,6 +944,18 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
             <div class="view-pane" data-pane="noise" id="pane-noise"><canvas id="noise"></canvas></div>
             <div class="view-pane" data-pane="edges" id="pane-edges"><canvas id="edges"></canvas></div>
             <div class="view-pane" data-pane="depth" id="pane-depth"><canvas id="depth"></canvas></div>
+            <div class="view-pane" data-pane="hex" id="pane-hex" style="flex-direction:column; align-items:stretch; overflow-y:auto; padding:1.2rem;">
+                <div class="canvas-overlay" id="magicByteResult" style="position:static; max-width:none; margin-bottom:0.8rem;">Drop a file to validate its header.</div>
+                <pre id="hexDump" style="margin:0; font-family:'Share Tech Mono', monospace; font-size:0.68rem; line-height:1.5; color:var(--text-dim); white-space:pre; overflow-x:auto; background:#030109; border:1px solid var(--panel-edge); border-radius:3px; padding:0.8rem;">No file loaded.</pre>
+            </div>
+            <div class="view-pane" data-pane="aberration" id="pane-aberration" style="flex-direction:column;">
+                <div class="canvas-overlay" style="position:static; max-width:none; margin-bottom:0.6rem;">Heuristic quadrant R/B edge-offset comparison — a rough signal for compositing, not a rigorous lens-distortion analysis.</div>
+                <canvas id="aberration"></canvas>
+            </div>
+            <div class="view-pane" data-pane="prnu" id="pane-prnu" style="flex-direction:column;">
+                <div class="canvas-overlay" style="position:static; max-width:none; margin-bottom:0.6rem;">Single-image noise-residual heuristic — visualizes sensor-noise-like texture only. Real PRNU camera attribution needs a reference fingerprint built from many known photos; this can't "confirm" a camera match on its own.</div>
+                <canvas id="prnu"></canvas>
+            </div>
             <div class="view-pane" data-pane="lidar" id="pane-lidar">
                 <div id="lidarContainer">
                     <div class="canvas-overlay" id="telemetryBox" style="display:none;">
@@ -1043,6 +1125,231 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
 </div>
 </div>
 <!-- /mode-batch -->
+
+<div id="mode-video" class="mode-panel hidden" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+    <div class="workspace">
+        <aside class="sidebar">
+            <div class="panel-section">
+                <div class="panel-title">Evidence Intake</div>
+                <div class="dropzone" id="videoDropZone">
+                    Drop video or click
+                    <div class="dropzone-sub">MP4, WEBM, MOV</div>
+                    <input type="file" id="videoFileInput" accept="video/*">
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Frame Transport</div>
+                <div class="control-group" style="display:flex; gap:0.4rem;">
+                    <button class="btn btn-outline" id="videoStepBackBtn" style="flex:1;" disabled>⏮ Step</button>
+                    <button class="btn btn-primary" id="videoPlayBtn" style="flex:1; margin-bottom:0;" disabled>▶ Play</button>
+                    <button class="btn btn-outline" id="videoStepFwdBtn" style="flex:1;" disabled>Step ⏭</button>
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Step size</span><span class="range-value" id="val-videoStep">33 ms</span></div>
+                    <input type="range" id="videoStep" min="8" max="500" step="1" value="33">
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Seek position</span></div>
+                    <input type="range" id="videoSeek" min="0" max="100" step="0.1" value="0" disabled>
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Active Lens</div>
+                <div class="control-group">
+                    <select id="videoLensMode">
+                        <option value="none">Normal View</option>
+                        <option value="sobel">Sobel Edge Matrix</option>
+                        <option value="ela">ELA vs. First Frame</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Coherence Sensitivity</div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Spike threshold</span><span class="range-value" id="val-videoSpikeThreshold">35</span></div>
+                    <input type="range" id="videoSpikeThreshold" min="5" max="90" step="1" value="35">
+                </div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Frame-to-frame diff hashing is a real signal for finding hard cuts and possible splices — not a certified tamper detector.</div>
+            </div>
+        </aside>
+
+        <main class="main-viewport">
+            <div class="tabs">
+                <button class="tab-btn active" data-target="video-frame">🎞 Frame Viewer</button>
+                <button class="tab-btn" data-target="video-coherence">📈 Coherence Monitor</button>
+                <button class="tab-btn" data-target="video-hashlog">#️⃣ Frame Hash Log</button>
+            </div>
+            <div class="view-container">
+                <div class="view-pane active empty" data-pane="video-frame" id="pane-video-frame">Drop a video to begin frame-level analysis...</div>
+                <div class="view-pane" data-pane="video-coherence" id="pane-video-coherence" style="flex-direction:column;">
+                    <div class="canvas-overlay" style="position:static; max-width:none; margin-bottom:0.6rem;">Per-sampled-frame pixel-delta variance. Spikes above your threshold are flagged as possible cut/injection points.</div>
+                    <canvas id="videoCoherenceCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+                </div>
+                <div class="view-pane" data-pane="video-hashlog" id="pane-video-hashlog" style="align-items:stretch; overflow-y:auto; padding:1.2rem;">
+                    <ul class="meta-list" id="videoHashLog"><li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No frames sampled yet</span></li></ul>
+                </div>
+                <video id="videoSource" class="hidden" muted playsinline></video>
+            </div>
+        </main>
+
+        <aside class="sidebar sidebar-right">
+            <div class="panel-section">
+                <div class="panel-title">Frame Telemetry</div>
+                <ul class="meta-list" id="videoTelemetry">
+                    <li class="meta-item"><span class="meta-label">Timestamp</span><span class="meta-value absent">—</span></li>
+                    <li class="meta-item"><span class="meta-label">Frame index</span><span class="meta-value absent">—</span></li>
+                    <li class="meta-item"><span class="meta-label">Resolution</span><span class="meta-value absent">—</span></li>
+                </ul>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Coherence Flags</div>
+                <div class="flag-list" id="videoFlagList"><div class="meta-value absent">No spikes flagged yet</div></div>
+            </div>
+        </aside>
+    </div>
+</div>
+<!-- /mode-video -->
+
+<div id="mode-audio" class="mode-panel hidden" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+    <div class="workspace">
+        <aside class="sidebar">
+            <div class="panel-section">
+                <div class="panel-title">Evidence Intake</div>
+                <div class="dropzone" id="audioDropZone">
+                    Drop audio or click
+                    <div class="dropzone-sub">MP3, WAV, OGG, M4A</div>
+                    <input type="file" id="audioFileInput" accept="audio/*">
+                </div>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Playback</div>
+                <button class="btn btn-primary" id="audioPlayBtn" disabled>▶ Play / Pause</button>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Noise Floor Isolation</div>
+                <div class="control-group">
+                    <select id="audioFilterType">
+                        <option value="none">Off (full mix)</option>
+                        <option value="lowpass">Low-pass (isolate room tone / hum)</option>
+                        <option value="highpass">High-pass (strip low rumble)</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Cutoff frequency</span><span class="range-value" id="val-audioCutoff">300 Hz</span></div>
+                    <input type="range" id="audioCutoff" min="60" max="8000" step="10" value="300">
+                </div>
+                <label class="checkbox-row"><input type="checkbox" id="audioPhaseInvert"> Phase-invert right channel (stereo cancellation)</label>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Transient Detection</div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Sensitivity</span><span class="range-value" id="val-audioTransientThreshold">0.35</span></div>
+                    <input type="range" id="audioTransientThreshold" min="0.05" max="0.9" step="0.01" value="0.35">
+                </div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Scans the decoded waveform for abrupt amplitude jumps — a real signal for splices/clipping, read alongside the spectrogram, not alone.</div>
+            </div>
+        </aside>
+
+        <main class="main-viewport">
+            <div class="tabs">
+                <button class="tab-btn active" data-target="audio-spectrogram">🌈 Spectrogram</button>
+                <button class="tab-btn" data-target="audio-waveform">🔊 Waveform</button>
+                <button class="tab-btn" data-target="audio-transients">⚡ Transients</button>
+            </div>
+            <div class="view-container">
+                <div class="view-pane active empty" data-pane="audio-spectrogram" id="pane-audio-spectrogram">Drop an audio file to begin spectral analysis...</div>
+                <div class="view-pane" data-pane="audio-waveform" id="pane-audio-waveform" style="flex-direction:column;">
+                    <canvas id="audioWaveformCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+                </div>
+                <div class="view-pane" data-pane="audio-transients" id="pane-audio-transients" style="align-items:stretch; overflow-y:auto; padding:1.2rem;">
+                    <ul class="meta-list" id="audioTransientLog"><li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No file analyzed yet</span></li></ul>
+                </div>
+            </div>
+        </main>
+
+        <aside class="sidebar sidebar-right">
+            <div class="panel-section">
+                <div class="panel-title">Audio Telemetry</div>
+                <ul class="meta-list" id="audioTelemetry">
+                    <li class="meta-item"><span class="meta-label">Duration</span><span class="meta-value absent">—</span></li>
+                    <li class="meta-item"><span class="meta-label">Sample rate</span><span class="meta-value absent">—</span></li>
+                    <li class="meta-item"><span class="meta-label">Channels</span><span class="meta-value absent">—</span></li>
+                </ul>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Transient Flags</div>
+                <div class="flag-list" id="audioFlagList"><div class="meta-value absent">No transients flagged yet</div></div>
+            </div>
+        </aside>
+    </div>
+</div>
+<!-- /mode-audio -->
+
+<div id="mode-board" class="mode-panel hidden" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+    <div class="board-workspace">
+        <aside class="sidebar">
+            <div class="panel-section">
+                <div class="panel-title">Add Evidence Card</div>
+                <button class="btn btn-outline" id="addMediaCardBtn" style="margin-bottom:0.5rem;">📷 Suspect Media Snippet</button>
+                <button class="btn btn-outline" id="addMetaCardBtn" style="margin-bottom:0.5rem;">🏷 Metadata Anchor</button>
+                <button class="btn btn-outline" id="addAudioCardBtn" style="margin-bottom:0.5rem;">🎧 Audio Profile</button>
+                <button class="btn btn-outline" id="addNoteCardBtn">🗒 Sticky Note</button>
+                <input type="file" id="boardMediaInput" accept="image/*" class="hidden">
+                <input type="file" id="boardAudioInput" accept="audio/*" class="hidden">
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Manual Linking</div>
+                <div class="ref-note" style="width:auto; margin:0 0 0.5rem;">Click "Link Mode", then click two cards to string a manual connection between them.</div>
+                <button class="btn btn-outline" id="linkModeBtn">🧵 Toggle Link Mode</button>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Correlation Engine</div>
+                <label class="checkbox-row"><input type="checkbox" id="autoCorrelateToggle" checked> Auto-correlate cards</label>
+                <div style="font-size:0.65rem; color:var(--text-dim); margin-top:0.5rem; line-height:1.6;">
+                    <div><span style="color:var(--yellow);">■</span> Hardware match (camera model)</div>
+                    <div><span style="color:var(--cyan);">■</span> GPS proximity (&lt;500m)</div>
+                    <div><span style="color:var(--magenta);">■</span> Software signature match</div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Session</div>
+                <button class="btn btn-primary" id="exportBoardBtn">⬇ Export Case File (.json)</button>
+                <button class="btn btn-outline" id="importBoardBtn">⬆ Import Case File</button>
+                <input type="file" id="boardImportInput" accept="application/json" class="hidden">
+                <button class="btn btn-outline" id="clearBoardBtn" style="margin-top:0.5rem; border-color:var(--magenta); color:var(--magenta);">🗑 Clear Board</button>
+            </div>
+        </aside>
+
+        <main class="board-viewport" id="boardViewport">
+            <div class="board-toolbar">
+                <button class="active" data-lens="free">🧵 Cork Board</button>
+                <button data-lens="spatial">🗺 Spatial</button>
+                <button data-lens="temporal">🕐 Temporal</button>
+                <button data-lens="device">📷 Device Cluster</button>
+            </div>
+            <div class="board-empty" id="boardEmptyState">Add an evidence card to start building the board...</div>
+            <div id="boardSurface">
+                <svg id="boardSvg"></svg>
+            </div>
+        </main>
+
+        <aside class="sidebar sidebar-right">
+            <div class="panel-section">
+                <div class="panel-title">Correlation Feed</div>
+                <div id="correlationFeed"><div class="meta-value absent">No correlations found yet</div></div>
+            </div>
+            <div class="panel-section">
+                <div class="panel-title">Selected Card</div>
+                <div id="selectedCardInfo"><div class="meta-value absent">No card selected</div></div>
+            </div>
+        </aside>
+    </div>
+</div>
+<!-- /mode-board -->
+
 
 </div>
 <!-- /page shell -->
@@ -2153,11 +2460,12 @@ function showToast(msg) {
     setTimeout(() => toast.classList.remove("show"), 3000);
 }
 
-// --- Tabs ---
-document.querySelectorAll(".tab-btn").forEach(btn => {
+// --- Tabs (scoped to this mode so switching tabs here doesn't clobber the
+//     active-tab state of Video/Audio/Batch modes sitting hidden elsewhere) ---
+document.querySelectorAll("#mode-forensics .tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".view-pane").forEach(p => p.classList.remove("active"));
+        document.querySelectorAll("#mode-forensics .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#mode-forensics .view-pane").forEach(p => p.classList.remove("active"));
         btn.classList.add("active");
         document.getElementById("pane-" + btn.dataset.target).classList.add("active");
         if (btn.dataset.target === "lidar") {
@@ -2196,6 +2504,8 @@ function handleFile(file) {
             runNoise(img);
             runHistogram(img);
             runEdgeLens(img);
+            runAberration(img);
+            runPRNU(img);
 
             lastImg = img;
             lastDepth = runDepthMap(img);
@@ -2220,6 +2530,7 @@ function handleFile(file) {
         };
     };
     reader.readAsDataURL(file);
+    runMagicByteCheck(file);
 }
 
 // --- ELA (quality/scale driven by the Forensic Lens Settings sliders) ---
@@ -2360,6 +2671,121 @@ document.getElementById("sobelThreshold").addEventListener("input", e => {
     document.getElementById("val-sobelThreshold").textContent = e.target.value;
     if (lastImg) runEdgeLens(lastImg);
 });
+// --- Magic byte header validator + hex dump (Metadata & Deep-Integrity lab) ---
+const FILE_SIGNATURES = [
+    { bytes: [0xFF, 0xD8, 0xFF], type: "JPEG" },
+    { bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], type: "PNG" },
+    { bytes: [0x47, 0x49, 0x46, 0x38], type: "GIF" },
+    { bytes: [0x42, 0x4D], type: "BMP" },
+    { bytes: [0x52, 0x49, 0x46, 0x46], type: "RIFF (WEBP/WAV/AVI container)" },
+    { bytes: [0x25, 0x50, 0x44, 0x46], type: "PDF" },
+    { bytes: [0x4D, 0x5A], type: "EXE/DLL (Windows executable)" },
+    { bytes: [0x50, 0x4B, 0x03, 0x04], type: "ZIP/Office/APK container" },
+];
+
+function detectSignature(bytes) {
+    for (const sig of FILE_SIGNATURES) {
+        if (sig.bytes.every((b, i) => bytes[i] === b)) return sig.type;
+    }
+    return null;
+}
+
+function runMagicByteCheck(file) {
+    const resultBox = document.getElementById("magicByteResult");
+    const hexBox = document.getElementById("hexDump");
+    const slice = file.slice(0, 512);
+    const reader = new FileReader();
+    reader.onload = e => {
+        const bytes = new Uint8Array(e.target.result);
+        const detected = detectSignature(bytes);
+        const claimedExt = (file.name.split(".").pop() || "").toUpperCase();
+        const mismatch = detected && !detected.toUpperCase().includes(claimedExt) && !(claimedExt === "JPG" && detected === "JPEG");
+
+        resultBox.innerHTML = `
+            <div style="color: var(--cyan); font-weight:bold; margin-bottom:0.3rem;">Header Signature Check</div>
+            <div>Detected: <span style="color:${detected ? "var(--green)" : "var(--yellow)"};">${detected || "Unrecognized / no known signature match"}</span></div>
+            <div>Extension claims: <span style="color:var(--text);">.${claimedExt || "(none)"}</span></div>
+            <div style="margin-top:0.3rem; color:${mismatch ? "var(--magenta)" : "var(--text-dim)"};">
+                ${mismatch ? "⚠️ Header/extension mismatch — possible masquerading file" : detected ? "✅ Header matches extension family" : "No flag raised — signature not in this tool's known list"}
+            </div>`;
+
+        let dump = "";
+        for (let row = 0; row < Math.ceil(bytes.length / 16); row++) {
+            const rowBytes = bytes.slice(row * 16, row * 16 + 16);
+            const hex = Array.from(rowBytes).map(b => b.toString(16).padStart(2, "0")).join(" ").padEnd(47, " ");
+            const ascii = Array.from(rowBytes).map(b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : ".").join("");
+            dump += `${(row * 16).toString(16).padStart(8, "0")}  ${hex}  ${ascii}\n`;
+        }
+        hexBox.textContent = dump || "(empty file)";
+    };
+    reader.readAsArrayBuffer(slice);
+}
+
+// --- Chromatic aberration heuristic: compares R-channel vs B-channel edge maps per quadrant ---
+function runAberration(img) {
+    const abCanvas = document.getElementById("aberration");
+    abCanvas.width = img.width;
+    abCanvas.height = img.height;
+    const abCtx = abCanvas.getContext("2d");
+    const src = ctx.getImageData(0, 0, img.width, img.height);
+    const pixels = src.data;
+    const w = img.width, h = img.height;
+
+    const rChan = new Float32Array(w * h), bChan = new Float32Array(w * h);
+    for (let i = 0; i < pixels.length; i += 4) { rChan[i/4] = pixels[i]; bChan[i/4] = pixels[i+2]; }
+
+    const out = abCtx.createImageData(w, h);
+    const outData = out.data;
+    for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const rGrad = Math.abs(rChan[idx+1] - rChan[idx-1]) + Math.abs(rChan[idx+w] - rChan[idx-w]);
+            const bGrad = Math.abs(bChan[idx+1] - bChan[idx-1]) + Math.abs(bChan[idx+w] - bChan[idx-w]);
+            const mismatch = Math.min(255, Math.abs(rGrad - bGrad) * 2);
+            const outIdx = idx * 4;
+            outData[outIdx] = mismatch; outData[outIdx+1] = mismatch * 0.15; outData[outIdx+2] = 255 - mismatch; outData[outIdx+3] = 255;
+        }
+    }
+    abCtx.putImageData(out, 0, 0);
+}
+
+// --- PRNU-style noise-residual heuristic: original minus a denoised (box-blurred) copy ---
+function runPRNU(img) {
+    const prnuCanvas = document.getElementById("prnu");
+    prnuCanvas.width = img.width;
+    prnuCanvas.height = img.height;
+    const prnuCtx = prnuCanvas.getContext("2d");
+    const src = ctx.getImageData(0, 0, img.width, img.height);
+    const pixels = src.data;
+    const w = img.width, h = img.height;
+
+    const gray = new Float32Array(w * h);
+    for (let i = 0; i < pixels.length; i += 4) gray[i/4] = 0.299*pixels[i] + 0.587*pixels[i+1] + 0.114*pixels[i+2];
+
+    // Cheap box-blur denoise (radius 1) to approximate the sensor's "true" low-frequency signal
+    const denoised = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let sum = 0, count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                const ny = y + dy; if (ny < 0 || ny >= h) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx; if (nx < 0 || nx >= w) continue;
+                    sum += gray[ny*w+nx]; count++;
+                }
+            }
+            denoised[y*w+x] = sum / count;
+        }
+    }
+
+    const out = prnuCtx.createImageData(w, h);
+    const outData = out.data;
+    for (let p = 0; p < gray.length; p++) {
+        const residual = Math.min(255, Math.max(0, (gray[p] - denoised[p]) * 8 + 128));
+        outData[p*4] = residual; outData[p*4+1] = residual; outData[p*4+2] = residual; outData[p*4+3] = 255;
+    }
+    prnuCtx.putImageData(out, 0, 0);
+}
 
 
 function runDepthMap(img) {
@@ -3892,29 +4318,915 @@ function analyze(data, file, img) {
 })();
 </script>
 
+<!-- Video Forensics Lab — self-contained, scoped by its own IIFE -->
+<script>
+(function () {
+    const dropZone = document.getElementById("videoDropZone");
+    const fileInput = document.getElementById("videoFileInput");
+    const video = document.getElementById("videoSource");
+    const pane = document.getElementById("pane-video-frame");
+    const stepBackBtn = document.getElementById("videoStepBackBtn");
+    const playBtn = document.getElementById("videoPlayBtn");
+    const stepFwdBtn = document.getElementById("videoStepFwdBtn");
+    const stepSlider = document.getElementById("videoStep");
+    const seekSlider = document.getElementById("videoSeek");
+    const lensSelect = document.getElementById("videoLensMode");
+    const spikeSlider = document.getElementById("videoSpikeThreshold");
+    const coherenceCanvas = document.getElementById("videoCoherenceCanvas");
+    const coherenceCtx = coherenceCanvas.getContext("2d");
+    const hashLog = document.getElementById("videoHashLog");
+    const telemetry = document.getElementById("videoTelemetry");
+    const flagList = document.getElementById("videoFlagList");
+
+    let frameCanvas = null, frameCtx = null;
+    let hasVideo = false, frameIndex = 0;
+    let lastThumb = null;
+    const diffHistory = [];
+    const MAX_HISTORY = 180;
+
+    function ensureFrameCanvas() {
+        if (frameCanvas) return;
+        pane.classList.remove("empty");
+        pane.innerHTML = "";
+        frameCanvas = document.createElement("canvas");
+        frameCtx = frameCanvas.getContext("2d");
+        pane.appendChild(frameCanvas);
+    }
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", e => e.preventDefault());
+    dropZone.addEventListener("drop", e => { e.preventDefault(); handleVideoFile(e.dataTransfer.files[0]); });
+    fileInput.addEventListener("change", e => handleVideoFile(e.target.files[0]));
+
+    function handleVideoFile(file) {
+        if (!file) return;
+        video.src = URL.createObjectURL(file);
+        video.load();
+        hasVideo = false; frameIndex = 0; lastThumb = null; diffHistory.length = 0;
+        hashLog.innerHTML = "";
+        flagList.innerHTML = `<div class="meta-value absent">No spikes flagged yet</div>`;
+        drawCoherenceChart();
+    }
+
+    video.addEventListener("loadedmetadata", () => {
+        hasVideo = true;
+        ensureFrameCanvas();
+        frameCanvas.width = video.videoWidth;
+        frameCanvas.height = video.videoHeight;
+        stepBackBtn.disabled = false; playBtn.disabled = false; stepFwdBtn.disabled = false; seekSlider.disabled = false;
+        video.currentTime = 0;
+        showToast(`Loaded video: ${video.videoWidth}x${video.videoHeight}, ${video.duration.toFixed(2)}s`);
+    });
+
+    video.addEventListener("seeked", captureFrame);
+
+    function captureFrame() {
+        if (!hasVideo) return;
+        ensureFrameCanvas();
+        frameCtx.drawImage(video, 0, 0, frameCanvas.width, frameCanvas.height);
+        applyLens();
+        recordFrameSample();
+        updateTelemetry();
+        if (video.duration) seekSlider.value = (video.currentTime / video.duration) * 100;
+    }
+
+    function applyLens() {
+        const mode = lensSelect.value;
+        if (mode === "none") return;
+        const w = frameCanvas.width, h = frameCanvas.height;
+        const frame = frameCtx.getImageData(0, 0, w, h);
+        const pixels = frame.data;
+
+        if (mode === "sobel") {
+            const gray = new Uint8ClampedArray(w * h);
+            for (let i = 0; i < pixels.length; i += 4) gray[i/4] = 0.299*pixels[i] + 0.587*pixels[i+1] + 0.114*pixels[i+2];
+            const out = frameCtx.createImageData(w, h);
+            const outData = out.data;
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const gx = -gray[(y-1)*w+(x-1)] + gray[(y-1)*w+(x+1)] - 2*gray[y*w+(x-1)] + 2*gray[y*w+(x+1)] - gray[(y+1)*w+(x-1)] + gray[(y+1)*w+(x+1)];
+                    const gy = -gray[(y-1)*w+(x-1)] - 2*gray[(y-1)*w+x] - gray[(y-1)*w+(x+1)] + gray[(y+1)*w+(x-1)] + 2*gray[(y+1)*w+x] + gray[(y+1)*w+(x+1)];
+                    const mag = Math.sqrt(gx*gx + gy*gy) > 50 ? 255 : 0;
+                    const idx = (y*w+x)*4;
+                    outData[idx] = mag ? 5 : 5; outData[idx+1] = mag ? 230 : 8; outData[idx+2] = mag ? 240 : 16; outData[idx+3] = 255;
+                }
+            }
+            frameCtx.putImageData(out, 0, 0);
+        } else if (mode === "ela") {
+            const jpegUri = frameCanvas.toDataURL("image/jpeg", 0.7);
+            const compImg = new Image();
+            compImg.onload = () => {
+                const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
+                const tctx = tmp.getContext("2d"); tctx.drawImage(compImg, 0, 0);
+                const comp = tctx.getImageData(0, 0, w, h);
+                for (let i = 0; i < pixels.length; i += 4) {
+                    pixels[i] = Math.min(255, Math.abs(pixels[i] - comp.data[i]) * 10);
+                    pixels[i+1] = Math.min(255, Math.abs(pixels[i+1] - comp.data[i+1]) * 10);
+                    pixels[i+2] = Math.min(255, Math.abs(pixels[i+2] - comp.data[i+2]) * 10);
+                }
+                frameCtx.putImageData(frame, 0, 0);
+            };
+            compImg.src = jpegUri;
+        }
+    }
+
+    // Cheap perceptual thumbnail hash: downsample to 16x16 grayscale, FNV-1a over the bytes.
+    // Real, deterministic function of the pixel data — used to compare successive frames.
+    function frameThumbprint() {
+        const THUMB = 16;
+        const tmp = document.createElement("canvas"); tmp.width = THUMB; tmp.height = THUMB;
+        const tctx = tmp.getContext("2d");
+        tctx.drawImage(video, 0, 0, THUMB, THUMB);
+        const data = tctx.getImageData(0, 0, THUMB, THUMB).data;
+        const gray = new Uint8ClampedArray(THUMB * THUMB);
+        for (let i = 0; i < data.length; i += 4) gray[i/4] = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+        let hash = 0x811c9dc5;
+        for (let i = 0; i < gray.length; i++) { hash ^= gray[i]; hash = (hash * 0x01000193) >>> 0; }
+        return { gray, hash: hash.toString(16).padStart(8, "0") };
+    }
+
+    function recordFrameSample() {
+        const thumb = frameThumbprint();
+        let diffScore = 0;
+        if (lastThumb) {
+            let sum = 0;
+            for (let i = 0; i < thumb.gray.length; i++) sum += Math.abs(thumb.gray[i] - lastThumb.gray[i]);
+            diffScore = sum / thumb.gray.length;
+        }
+        lastThumb = thumb;
+        frameIndex++;
+
+        const threshold = parseInt(spikeSlider.value, 10);
+        const isSpike = diffScore > threshold;
+        diffHistory.push(diffScore);
+        if (diffHistory.length > MAX_HISTORY) diffHistory.shift();
+        drawCoherenceChart();
+
+        const li = document.createElement("li");
+        li.className = "meta-item";
+        li.innerHTML = `<span class="meta-label">#${frameIndex} @ ${video.currentTime.toFixed(3)}s</span><span class="meta-value ${isSpike ? "flag" : ""}">${thumb.hash} (Δ${diffScore.toFixed(1)})</span>`;
+        hashLog.insertBefore(li, hashLog.firstChild);
+        while (hashLog.children.length > 60) hashLog.removeChild(hashLog.lastChild);
+
+        if (isSpike) {
+            if (flagList.querySelector(".absent")) flagList.innerHTML = "";
+            const flag = document.createElement("div");
+            flag.className = "meta-value flag";
+            flag.style.textAlign = "left"; flag.style.marginBottom = "0.3rem";
+            flag.textContent = `⚠️ Frame #${frameIndex} @ ${video.currentTime.toFixed(3)}s — Δ${diffScore.toFixed(1)} (possible cut/splice)`;
+            flagList.insertBefore(flag, flagList.firstChild);
+        }
+    }
+
+    function drawCoherenceChart() {
+        const w = coherenceCanvas.width, h = coherenceCanvas.height;
+        coherenceCtx.fillStyle = "#030109"; coherenceCtx.fillRect(0, 0, w, h);
+        if (diffHistory.length < 2) return;
+        const threshold = parseInt(spikeSlider.value, 10);
+        const maxVal = Math.max(...diffHistory, threshold, 1);
+        const barW = w / MAX_HISTORY;
+
+        const threshY = h - (threshold / maxVal) * (h - 10);
+        coherenceCtx.strokeStyle = "rgba(249,240,2,0.5)"; coherenceCtx.setLineDash([4, 4]);
+        coherenceCtx.beginPath(); coherenceCtx.moveTo(0, threshY); coherenceCtx.lineTo(w, threshY); coherenceCtx.stroke();
+        coherenceCtx.setLineDash([]);
+
+        diffHistory.forEach((val, i) => {
+            const barH = (val / maxVal) * (h - 10);
+            coherenceCtx.fillStyle = val > threshold ? "#ff2a8f" : "#05e6f0";
+            coherenceCtx.fillRect(i * barW, h - barH, Math.max(1, barW - 1), barH);
+        });
+    }
+
+    function updateTelemetry() {
+        telemetry.innerHTML = `
+            <li class="meta-item"><span class="meta-label">Timestamp</span><span class="meta-value">${video.currentTime.toFixed(3)}s</span></li>
+            <li class="meta-item"><span class="meta-label">Frame index</span><span class="meta-value">${frameIndex}</span></li>
+            <li class="meta-item"><span class="meta-label">Resolution</span><span class="meta-value">${video.videoWidth} x ${video.videoHeight}</span></li>`;
+    }
+
+    stepSlider.addEventListener("input", e => { document.getElementById("val-videoStep").textContent = e.target.value + " ms"; });
+    stepBackBtn.addEventListener("click", () => { if (!hasVideo) return; video.currentTime = Math.max(0, video.currentTime - parseInt(stepSlider.value, 10) / 1000); });
+    stepFwdBtn.addEventListener("click", () => { if (!hasVideo) return; video.currentTime = Math.min(video.duration, video.currentTime + parseInt(stepSlider.value, 10) / 1000); });
+    seekSlider.addEventListener("input", e => { if (!hasVideo) return; video.currentTime = (parseFloat(e.target.value) / 100) * video.duration; });
+    lensSelect.addEventListener("change", () => { if (hasVideo) captureFrame(); });
+    spikeSlider.addEventListener("input", e => { document.getElementById("val-videoSpikeThreshold").textContent = e.target.value; drawCoherenceChart(); });
+
+    playBtn.addEventListener("click", () => {
+        if (!hasVideo) return;
+        if (video.paused) { video.play(); playBtn.textContent = "⏸ Pause"; }
+        else { video.pause(); playBtn.textContent = "▶ Play"; }
+    });
+    video.addEventListener("timeupdate", () => { if (!video.paused) captureFrame(); });
+    video.addEventListener("ended", () => { playBtn.textContent = "▶ Play"; });
+
+    document.querySelectorAll("#mode-video .tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll("#mode-video .tab-btn").forEach(b => b.classList.remove("active"));
+            document.querySelectorAll("#mode-video .view-pane").forEach(p => p.classList.remove("active"));
+            btn.classList.add("active");
+            document.getElementById("pane-" + btn.dataset.target).classList.add("active");
+        });
+    });
+})();
+</script>
+
+<!-- Audio Forensics Lab — self-contained, scoped by its own IIFE -->
+<script>
+(function () {
+    const dropZone = document.getElementById("audioDropZone");
+    const fileInput = document.getElementById("audioFileInput");
+    const playBtn = document.getElementById("audioPlayBtn");
+    const filterTypeSelect = document.getElementById("audioFilterType");
+    const cutoffSlider = document.getElementById("audioCutoff");
+    const phaseInvertCheckbox = document.getElementById("audioPhaseInvert");
+    const transientThreshold = document.getElementById("audioTransientThreshold");
+    const spectroPane = document.getElementById("pane-audio-spectrogram");
+    const waveformCanvas = document.getElementById("audioWaveformCanvas");
+    const transientLog = document.getElementById("audioTransientLog");
+    const telemetry = document.getElementById("audioTelemetry");
+    const flagList = document.getElementById("audioFlagList");
+
+    let audioEl = null, audioCtx = null, sourceNode = null, analyser = null;
+    let lowFilter = null, highFilter = null, splitter = null, invertGain = null, merger = null;
+    let spectroCanvas = null, spectroCtx = null;
+    let decodedBuffer = null;
+    let rafId = null;
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", e => e.preventDefault());
+    dropZone.addEventListener("drop", e => { e.preventDefault(); handleAudioFile(e.dataTransfer.files[0]); });
+    fileInput.addEventListener("change", e => handleAudioFile(e.target.files[0]));
+
+    function ensureSpectroCanvas() {
+        if (spectroCanvas) return;
+        spectroPane.classList.remove("empty");
+        spectroPane.innerHTML = "";
+        spectroCanvas = document.createElement("canvas");
+        spectroCanvas.width = 900; spectroCanvas.height = 300;
+        spectroCanvas.style.width = "100%"; spectroCanvas.style.maxWidth = "900px";
+        spectroCanvas.style.background = "#030109"; spectroCanvas.style.border = "1px solid var(--panel-edge)"; spectroCanvas.style.borderRadius = "3px";
+        spectroCtx = spectroCanvas.getContext("2d");
+        spectroPane.appendChild(spectroCanvas);
+    }
+
+    function handleAudioFile(file) {
+        if (!file) return;
+        ensureSpectroCanvas();
+        if (audioEl) { audioEl.pause(); }
+        audioEl = new Audio();
+        audioEl.src = URL.createObjectURL(file);
+        audioEl.crossOrigin = "anonymous";
+        playBtn.disabled = false;
+        playBtn.textContent = "▶ Play / Pause";
+
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        buildAudioGraph();
+
+        // Decode a full copy separately for offline transient scanning + static waveform
+        file.arrayBuffer().then(buf => audioCtx.decodeAudioData(buf.slice(0))).then(buffer => {
+            decodedBuffer = buffer;
+            telemetry.innerHTML = `
+                <li class="meta-item"><span class="meta-label">Duration</span><span class="meta-value">${buffer.duration.toFixed(2)}s</span></li>
+                <li class="meta-item"><span class="meta-label">Sample rate</span><span class="meta-value">${buffer.sampleRate} Hz</span></li>
+                <li class="meta-item"><span class="meta-label">Channels</span><span class="meta-value">${buffer.numberOfChannels}</span></li>`;
+            drawWaveform(buffer);
+            scanTransients(buffer);
+            showToast(`Decoded ${file.name}: ${buffer.duration.toFixed(2)}s, ${buffer.sampleRate}Hz`);
+        }).catch(err => { console.warn("Audio decode failed:", err); showToast("Could not decode this audio file for offline analysis."); });
+    }
+
+    function buildAudioGraph() {
+        if (sourceNode) { try { sourceNode.disconnect(); } catch (e) {} }
+        sourceNode = audioCtx.createMediaElementSource(audioEl);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+
+        lowFilter = audioCtx.createBiquadFilter(); lowFilter.type = "lowpass";
+        highFilter = audioCtx.createBiquadFilter(); highFilter.type = "highpass";
+        splitter = audioCtx.createChannelSplitter(2);
+        merger = audioCtx.createChannelMerger(2);
+        invertGain = audioCtx.createGain(); invertGain.gain.value = -1;
+
+        rewireGraph();
+    }
+
+    function rewireGraph() {
+        [sourceNode, lowFilter, highFilter, splitter, merger, invertGain, analyser].forEach(n => { try { n.disconnect(); } catch (e) {} });
+
+        let node = sourceNode;
+        const filterType = filterTypeSelect.value;
+        if (filterType === "lowpass") { lowFilter.frequency.value = parseFloat(cutoffSlider.value); node.connect(lowFilter); node = lowFilter; }
+        else if (filterType === "highpass") { highFilter.frequency.value = parseFloat(cutoffSlider.value); node.connect(highFilter); node = highFilter; }
+
+        if (phaseInvertCheckbox.checked) {
+            node.connect(splitter);
+            splitter.connect(merger, 0, 0);
+            splitter.connect(invertGain, 1);
+            invertGain.connect(merger, 0, 1);
+            node = merger;
+        }
+
+        node.connect(analyser);
+        analyser.connect(audioCtx.destination);
+    }
+
+    filterTypeSelect.addEventListener("change", () => { if (sourceNode) rewireGraph(); });
+    cutoffSlider.addEventListener("input", e => {
+        document.getElementById("val-audioCutoff").textContent = e.target.value + " Hz";
+        if (lowFilter) lowFilter.frequency.value = parseFloat(e.target.value);
+        if (highFilter) highFilter.frequency.value = parseFloat(e.target.value);
+    });
+    phaseInvertCheckbox.addEventListener("change", () => { if (sourceNode) rewireGraph(); });
+
+    playBtn.addEventListener("click", () => {
+        if (!audioEl) return;
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        if (audioEl.paused) { audioEl.play(); playBtn.textContent = "⏸ Playing…"; drawSpectrogram(); }
+        else { audioEl.pause(); playBtn.textContent = "▶ Play / Pause"; if (rafId) cancelAnimationFrame(rafId); }
+    });
+
+    function drawSpectrogram() {
+        if (!analyser) return;
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        function tick() {
+            if (!audioEl || audioEl.paused) { rafId = null; return; }
+            analyser.getByteFrequencyData(dataArray);
+            // Scroll the spectrogram left by one column, draw the new column on the right
+            const imgData = spectroCtx.getImageData(1, 0, spectroCanvas.width - 1, spectroCanvas.height);
+            spectroCtx.putImageData(imgData, 0, 0);
+            for (let y = 0; y < spectroCanvas.height; y++) {
+                const bin = Math.floor((1 - y / spectroCanvas.height) * bufferLength);
+                const val = dataArray[bin] || 0;
+                const hue = 200 - (val / 255) * 200; // cyan (low) -> magenta/red (high energy)
+                spectroCtx.fillStyle = `hsl(${hue}, 90%, ${20 + (val/255)*40}%)`;
+                spectroCtx.fillRect(spectroCanvas.width - 1, y, 1, 1);
+            }
+            rafId = requestAnimationFrame(tick);
+        }
+        tick();
+    }
+
+    function drawWaveform(buffer) {
+        const wctx = waveformCanvas.getContext("2d");
+        const w = waveformCanvas.width, h = waveformCanvas.height;
+        wctx.fillStyle = "#030109"; wctx.fillRect(0, 0, w, h);
+        const data = buffer.getChannelData(0);
+        const step = Math.ceil(data.length / w);
+        wctx.strokeStyle = "#05e6f0"; wctx.beginPath();
+        for (let x = 0; x < w; x++) {
+            let min = 1, max = -1;
+            for (let i = 0; i < step; i++) {
+                const sample = data[x * step + i];
+                if (sample !== undefined) { if (sample < min) min = sample; if (sample > max) max = sample; }
+            }
+            wctx.moveTo(x, (1 + min) * h / 2);
+            wctx.lineTo(x, (1 + max) * h / 2);
+        }
+        wctx.stroke();
+    }
+
+    function scanTransients(buffer) {
+        const data = buffer.getChannelData(0);
+        const threshold = parseFloat(transientThreshold.value);
+        const windowSize = Math.floor(buffer.sampleRate * 0.01); // ~10ms windows
+        const found = [];
+        let prevRms = 0;
+        for (let i = 0; i < data.length; i += windowSize) {
+            let sum = 0, count = 0;
+            for (let j = i; j < Math.min(i + windowSize, data.length); j++) { sum += data[j] * data[j]; count++; }
+            const rms = Math.sqrt(sum / count);
+            if (rms - prevRms > threshold) found.push({ time: i / buffer.sampleRate, jump: (rms - prevRms) });
+            prevRms = rms;
+        }
+
+        transientLog.innerHTML = found.length
+            ? found.map(f => `<li class="meta-item"><span class="meta-label">t = ${f.time.toFixed(3)}s</span><span class="meta-value flag">Δ RMS ${f.jump.toFixed(3)}</span></li>`).join("")
+            : `<li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No transients above threshold</span></li>`;
+
+        flagList.innerHTML = found.length
+            ? found.slice(0, 30).map(f => `<div class="meta-value flag" style="text-align:left; margin-bottom:0.3rem;">⚡ t=${f.time.toFixed(3)}s — abrupt amplitude jump (Δ${f.jump.toFixed(3)})</div>`).join("")
+            : `<div class="meta-value absent">No transients flagged yet</div>`;
+    }
+
+    transientThreshold.addEventListener("input", e => {
+        document.getElementById("val-audioTransientThreshold").textContent = e.target.value;
+        if (decodedBuffer) scanTransients(decodedBuffer);
+    });
+
+    document.querySelectorAll("#mode-audio .tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll("#mode-audio .tab-btn").forEach(b => b.classList.remove("active"));
+            document.querySelectorAll("#mode-audio .view-pane").forEach(p => p.classList.remove("active"));
+            btn.classList.add("active");
+            document.getElementById("pane-" + btn.dataset.target).classList.add("active");
+        });
+    });
+})();
+</script>
+
+<!-- Case Board (Detective Cork Board) — self-contained, scoped by its own IIFE -->
+<script>
+(function () {
+    const viewport = document.getElementById("boardViewport");
+    const surface = document.getElementById("boardSurface");
+    const svg = document.getElementById("boardSvg");
+    const emptyState = document.getElementById("boardEmptyState");
+    const feed = document.getElementById("correlationFeed");
+    const selectedInfo = document.getElementById("selectedCardInfo");
+
+    let cards = [];
+    let links = [];
+    let nextId = 1;
+    let currentLens = "free";
+    let linkMode = false;
+    let linkSourceId = null;
+    let selectedId = null;
+
+    let pan = { x: 40, y: 40, scale: 0.85 };
+    let isPanning = false, panStart = null;
+    let draggingCard = null, dragOffset = null;
+
+    function applyTransform() {
+        surface.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${pan.scale})`;
+    }
+    applyTransform();
+
+    function refreshEmptyState() {
+        emptyState.style.display = cards.length === 0 ? "flex" : "none";
+    }
+
+    // ---- Card creation ----
+    function baseCard(type, x, y) {
+        const card = { id: "card" + (nextId++), type, x, y, freeX: x, freeY: y, meta: {}, content: {} };
+        cards.push(card);
+        return card;
+    }
+
+    function renderCard(card) {
+        const el = document.createElement("div");
+        el.className = "board-card";
+        el.id = card.id;
+        el.style.left = card.x + "px";
+        el.style.top = card.y + "px";
+
+        const typeLabel = { media: "Media Snippet", meta: "Metadata Anchor", audio: "Audio Profile", note: "Sticky Note" }[card.type];
+        const head = document.createElement("div");
+        head.className = "board-card-head type-" + card.type;
+        head.innerHTML = `<span>${typeLabel}</span><button title="Remove">✕</button>`;
+        head.querySelector("button").addEventListener("click", e => { e.stopPropagation(); removeCard(card.id); });
+        head.addEventListener("pointerdown", e => startDrag(e, card));
+        el.appendChild(head);
+
+        const body = document.createElement("div");
+        body.className = "board-card-body";
+        body.dataset.cardBody = "1";
+        el.appendChild(body);
+
+        el.addEventListener("click", e => { if (!draggingCard) onCardClick(card); });
+        surface.appendChild(el);
+        card.el = el;
+        refreshCardBody(card);
+        refreshEmptyState();
+        return el;
+    }
+
+    function refreshCardBody(card) {
+        const body = card.el.querySelector('[data-card-body="1"]');
+        if (card.type === "media") {
+            body.innerHTML = `
+                <img src="${card.content.thumb}" alt="evidence">
+                <div class="kv"><span>Camera</span><span>${card.meta.cameraModel || "Unknown"}</span></div>
+                <div class="kv"><span>GPS</span><span>${card.meta.gpsLat != null ? card.meta.gpsLat.toFixed(4) + ", " + card.meta.gpsLng.toFixed(4) : "None"}</span></div>
+                <div class="kv"><span>Software</span><span>${card.meta.software || "None"}</span></div>
+                <div class="kv"><span>Taken</span><span>${card.meta.timestamp || "Unknown"}</span></div>`;
+        } else if (card.type === "meta") {
+            body.innerHTML = `
+                <select data-role="anchorKind" style="width:100%; margin-bottom:5px; font-size:10px; padding:3px;">
+                    <option value="cameraModel" ${card.content.kind === "cameraModel" ? "selected" : ""}>Camera Serial / Hardware ID</option>
+                    <option value="software" ${card.content.kind === "software" ? "selected" : ""}>Software Signature</option>
+                </select>
+                <input data-role="anchorValue" type="text" placeholder="Value..." value="${card.content.value || ""}" style="width:100%; font-size:10px; padding:3px; background:var(--void); border:1px solid var(--panel-edge); color:var(--text); border-radius:2px;">`;
+            const kindSel = body.querySelector('[data-role="anchorKind"]');
+            const valInput = body.querySelector('[data-role="anchorValue"]');
+            const sync = () => {
+                card.content.kind = kindSel.value;
+                card.content.value = valInput.value;
+                card.meta = { cameraModel: kindSel.value === "cameraModel" ? valInput.value : null, software: kindSel.value === "software" ? valInput.value : null };
+                correlateAll();
+            };
+            kindSel.addEventListener("change", sync);
+            valInput.addEventListener("input", sync);
+            valInput.addEventListener("pointerdown", e => e.stopPropagation());
+            kindSel.addEventListener("pointerdown", e => e.stopPropagation());
+        } else if (card.type === "audio") {
+            body.innerHTML = `
+                <canvas width="170" height="50" style="width:100%; height:50px;"></canvas>
+                <div class="kv"><span>Duration</span><span>${card.content.duration ? card.content.duration.toFixed(2) + "s" : "—"}</span></div>`;
+            const cv = body.querySelector("canvas");
+            const cctx = cv.getContext("2d");
+            if (card.content.waveform) {
+                cctx.fillStyle = "#070a14"; cctx.fillRect(0, 0, 170, 50);
+                cctx.strokeStyle = "#9d4edd"; cctx.beginPath();
+                card.content.waveform.forEach((v, i) => {
+                    const x = (i / card.content.waveform.length) * 170;
+                    cctx.moveTo(x, 25 - v * 22); cctx.lineTo(x, 25 + v * 22);
+                });
+                cctx.stroke();
+            }
+        } else if (card.type === "note") {
+            body.innerHTML = `<textarea placeholder="Investigator notes...">${card.content.text || ""}</textarea>`;
+            const ta = body.querySelector("textarea");
+            ta.addEventListener("input", () => { card.content.text = ta.value; });
+            ta.addEventListener("pointerdown", e => e.stopPropagation());
+        }
+    }
+
+    function removeCard(id) {
+        const card = cards.find(c => c.id === id);
+        if (!card) return;
+        card.el.remove();
+        cards = cards.filter(c => c.id !== id);
+        links = links.filter(l => l.fromId !== id && l.toId !== id);
+        if (selectedId === id) { selectedId = null; selectedInfo.innerHTML = `<div class="meta-value absent">No card selected</div>`; }
+        refreshEmptyState();
+        correlateAll();
+    }
+
+    // ---- Add-card buttons ----
+    document.getElementById("addMediaCardBtn").addEventListener("click", () => document.getElementById("boardMediaInput").click());
+    document.getElementById("boardMediaInput").addEventListener("change", e => { if (e.target.files[0]) addMediaCard(e.target.files[0]); e.target.value = ""; });
+
+    function addMediaCard(file) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            const img = new Image();
+            img.onload = () => {
+                const card = baseCard("media", 60 + Math.random() * 200, 60 + Math.random() * 150);
+                const thumbCanvas = document.createElement("canvas");
+                const scale = Math.min(1, 220 / img.width);
+                thumbCanvas.width = img.width * scale; thumbCanvas.height = img.height * scale;
+                thumbCanvas.getContext("2d").drawImage(img, 0, 0, thumbCanvas.width, thumbCanvas.height);
+                card.content.thumb = thumbCanvas.toDataURL("image/jpeg", 0.8);
+                renderCard(card);
+
+                try {
+                    EXIF.getData(img, function () {
+                        let tags = {};
+                        try { tags = EXIF.getAllTags(this) || {}; } catch (err) {}
+                        card.meta.cameraModel = tags.Make ? `${tags.Make} ${tags.Model || ""}`.trim() : null;
+                        card.meta.software = tags.Software || null;
+                        card.meta.timestamp = tags.DateTimeOriginal || null;
+                        if (tags.GPSLatitude && tags.GPSLongitude) {
+                            card.meta.gpsLat = dmsToDecimal(tags.GPSLatitude, tags.GPSLatitudeRef);
+                            card.meta.gpsLng = dmsToDecimal(tags.GPSLongitude, tags.GPSLongitudeRef);
+                        }
+                        refreshCardBody(card);
+                        correlateAll();
+                        showToast(`Added media card: ${card.meta.cameraModel || "camera unknown"}`);
+                    });
+                } catch (err) { console.warn("EXIF read failed on board card:", err); }
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function dmsToDecimal(dms, ref) {
+        const val = dms[0] + dms[1] / 60 + dms[2] / 3600;
+        return (ref === "S" || ref === "W") ? -val : val;
+    }
+
+    document.getElementById("addMetaCardBtn").addEventListener("click", () => {
+        const card = baseCard("meta", 60 + Math.random() * 200, 60 + Math.random() * 150);
+        card.content.kind = "cameraModel"; card.content.value = "";
+        renderCard(card);
+    });
+
+    document.getElementById("addAudioCardBtn").addEventListener("click", () => document.getElementById("boardAudioInput").click());
+    document.getElementById("boardAudioInput").addEventListener("change", e => { if (e.target.files[0]) addAudioCard(e.target.files[0]); e.target.value = ""; });
+
+    function addAudioCard(file) {
+        const card = baseCard("audio", 60 + Math.random() * 200, 60 + Math.random() * 150);
+        renderCard(card);
+        file.arrayBuffer().then(buf => {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctxA = new AC();
+            return ctxA.decodeAudioData(buf).finally(() => ctxA.close());
+        }).then(buffer => {
+            card.content.duration = buffer.duration;
+            const data = buffer.getChannelData(0);
+            const points = 60, step = Math.floor(data.length / points);
+            const waveform = [];
+            for (let i = 0; i < points; i++) {
+                let max = 0;
+                for (let j = 0; j < step; j++) { const s = Math.abs(data[i * step + j] || 0); if (s > max) max = s; }
+                waveform.push(max);
+            }
+            card.content.waveform = waveform;
+            refreshCardBody(card);
+            showToast(`Added audio card: ${buffer.duration.toFixed(2)}s`);
+        }).catch(err => { console.warn("Board audio decode failed:", err); showToast("Could not decode that audio file."); });
+    }
+
+    document.getElementById("addNoteCardBtn").addEventListener("click", () => {
+        const card = baseCard("note", 60 + Math.random() * 200, 60 + Math.random() * 150);
+        renderCard(card);
+    });
+
+    // ---- Dragging ----
+    function startDrag(e, card) {
+        e.stopPropagation();
+        draggingCard = card;
+        dragOffset = { x: e.clientX, y: e.clientY, cardX: card.x, cardY: card.y };
+        card.el.setPointerCapture && head_capture(e);
+        window.addEventListener("pointermove", onDragMove);
+        window.addEventListener("pointerup", onDragEnd);
+    }
+    function head_capture() {} // no-op guard for browsers without setPointerCapture on the head element
+
+    function onDragMove(e) {
+        if (!draggingCard) return;
+        const dx = (e.clientX - dragOffset.x) / pan.scale;
+        const dy = (e.clientY - dragOffset.y) / pan.scale;
+        draggingCard.x = dragOffset.cardX + dx;
+        draggingCard.y = dragOffset.cardY + dy;
+        if (currentLens === "free") { draggingCard.freeX = draggingCard.x; draggingCard.freeY = draggingCard.y; }
+        draggingCard.el.style.left = draggingCard.x + "px";
+        draggingCard.el.style.top = draggingCard.y + "px";
+        drawLinks();
+    }
+    function onDragEnd() {
+        draggingCard = null;
+        window.removeEventListener("pointermove", onDragMove);
+        window.removeEventListener("pointerup", onDragEnd);
+    }
+
+    // ---- Panning / zoom ----
+    viewport.addEventListener("pointerdown", e => {
+        if (e.target !== viewport && e.target !== surface) return;
+        isPanning = true;
+        viewport.classList.add("panning");
+        panStart = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    });
+    window.addEventListener("pointermove", e => {
+        if (!isPanning) return;
+        pan.x = panStart.panX + (e.clientX - panStart.x);
+        pan.y = panStart.panY + (e.clientY - panStart.y);
+        applyTransform();
+    });
+    window.addEventListener("pointerup", () => { isPanning = false; viewport.classList.remove("panning"); });
+    viewport.addEventListener("wheel", e => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.08 : 0.08;
+        pan.scale = Math.min(2, Math.max(0.3, pan.scale + delta));
+        applyTransform();
+    }, { passive: false });
+
+    // ---- Selection / link mode ----
+    document.getElementById("linkModeBtn").addEventListener("click", e => {
+        linkMode = !linkMode;
+        e.target.classList.toggle("active", linkMode);
+        if (!linkMode && linkSourceId) { document.getElementById(linkSourceId)?.classList.remove("link-source"); linkSourceId = null; }
+    });
+
+    function onCardClick(card) {
+        if (linkMode) {
+            if (!linkSourceId) {
+                linkSourceId = card.id;
+                card.el.classList.add("link-source");
+            } else if (linkSourceId === card.id) {
+                card.el.classList.remove("link-source");
+                linkSourceId = null;
+            } else {
+                links.push({ id: "link" + (nextId++), fromId: linkSourceId, toId: card.id, kind: "manual" });
+                document.getElementById(linkSourceId)?.classList.remove("link-source");
+                linkSourceId = null;
+                drawLinks();
+                showToast("Manual link created.");
+            }
+            return;
+        }
+        selectedId = card.id;
+        cards.forEach(c => c.el.classList.toggle("selected", c.id === card.id));
+        const cardLinks = links.filter(l => l.fromId === card.id || l.toId === card.id);
+        selectedInfo.innerHTML = `
+            <div class="meta-value" style="text-align:left; margin-bottom:0.4rem;">${card.type.toUpperCase()} — ${card.id}</div>
+            <div style="font-size:0.68rem; color:var(--text-dim);">${cardLinks.length} connection(s)</div>
+            ${cardLinks.map(l => `<div style="font-size:0.65rem; color:var(--text-dim); margin-top:2px;">↔ ${l.fromId === card.id ? l.toId : l.fromId} (${l.kind})</div>`).join("")}`;
+    }
+
+    // ---- Correlation engine ----
+    function haversineKm(lat1, lon1, lat2, lon2) {
+        const R = 6371, toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function correlateAll() {
+        links = links.filter(l => l.kind === "manual");
+        if (!document.getElementById("autoCorrelateToggle").checked) { drawLinks(); return; }
+
+        const correlatable = cards.filter(c => c.type === "media" || c.type === "meta");
+        const newFindings = [];
+        for (let i = 0; i < correlatable.length; i++) {
+            for (let j = i + 1; j < correlatable.length; j++) {
+                const a = correlatable[i], b = correlatable[j];
+                if (a.meta.cameraModel && b.meta.cameraModel && a.meta.cameraModel.trim().toLowerCase() === b.meta.cameraModel.trim().toLowerCase()) {
+                    links.push({ id: "link" + (nextId++), fromId: a.id, toId: b.id, kind: "hardware" });
+                    newFindings.push({ kind: "hardware", text: `🟡 Hardware match: ${a.id} ↔ ${b.id} (${a.meta.cameraModel})` });
+                }
+                if (a.meta.gpsLat != null && b.meta.gpsLat != null) {
+                    const dist = haversineKm(a.meta.gpsLat, a.meta.gpsLng, b.meta.gpsLat, b.meta.gpsLng);
+                    if (dist < 0.5) {
+                        links.push({ id: "link" + (nextId++), fromId: a.id, toId: b.id, kind: "gps" });
+                        newFindings.push({ kind: "gps", text: `🔵 GPS proximity: ${a.id} ↔ ${b.id} (${(dist*1000).toFixed(0)}m apart)` });
+                    }
+                }
+                if (a.meta.software && b.meta.software && a.meta.software.trim().toLowerCase() === b.meta.software.trim().toLowerCase()) {
+                    links.push({ id: "link" + (nextId++), fromId: a.id, toId: b.id, kind: "software" });
+                    newFindings.push({ kind: "software", text: `🟣 Software match: ${a.id} ↔ ${b.id} (${a.meta.software})` });
+                }
+            }
+        }
+        if (newFindings.length) {
+            if (feed.querySelector(".absent")) feed.innerHTML = "";
+            newFindings.forEach(f => {
+                const div = document.createElement("div");
+                div.className = "correlation-feed-item " + f.kind;
+                div.textContent = f.text;
+                feed.insertBefore(div, feed.firstChild);
+            });
+        }
+        drawLinks();
+    }
+
+    function cardCenter(card) { return { x: card.x + 95, y: card.y + 15 }; }
+
+    function drawLinks() {
+        svg.innerHTML = "";
+        const colors = { manual: "#cdeaff", hardware: "#f9f002", gps: "#05e6f0", software: "#ff2a8f" };
+        links.forEach(l => {
+            const from = cards.find(c => c.id === l.fromId), to = cards.find(c => c.id === l.toId);
+            if (!from || !to) return;
+            const p1 = cardCenter(from), p2 = cardCenter(to);
+            const midX = (p1.x + p2.x) / 2, midY = (p1.y + p2.y) / 2 - 30;
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`);
+            path.setAttribute("stroke", colors[l.kind] || "#cdeaff");
+            path.setAttribute("stroke-width", l.kind === "manual" ? "1.6" : "1.2");
+            if (l.kind !== "manual") path.setAttribute("stroke-dasharray", "5,4");
+            path.setAttribute("fill", "none");
+            path.setAttribute("opacity", "0.75");
+            svg.appendChild(path);
+        });
+    }
+
+    document.getElementById("autoCorrelateToggle").addEventListener("change", correlateAll);
+
+    // ---- Lenses ----
+    function animateCardTo(card, x, y) {
+        card.x = x; card.y = y;
+        card.el.style.transition = "left 0.45s ease, top 0.45s ease";
+        card.el.style.left = x + "px";
+        card.el.style.top = y + "px";
+        setTimeout(() => { if (card.el) card.el.style.transition = ""; drawLinks(); }, 460);
+    }
+
+    function applyLens(lens) {
+        currentLens = lens;
+        document.querySelectorAll(".board-toolbar button").forEach(b => b.classList.toggle("active", b.dataset.lens === lens));
+
+        if (lens === "free") {
+            cards.forEach(c => animateCardTo(c, c.freeX, c.freeY));
+        } else if (lens === "spatial") {
+            let pen = 0;
+            cards.forEach(c => {
+                if (c.meta.gpsLat != null) {
+                    const x = ((c.meta.gpsLng + 180) / 360) * 3400 + 100;
+                    const y = ((90 - c.meta.gpsLat) / 180) * 2400 + 100;
+                    animateCardTo(c, x, y);
+                } else {
+                    animateCardTo(c, 20, 60 + pen * 130); pen++;
+                }
+            });
+        } else if (lens === "temporal") {
+            const withTime = cards.filter(c => c.meta.timestamp);
+            const withoutTime = cards.filter(c => !c.meta.timestamp);
+            withTime.sort((a, b) => parseExifDate(a.meta.timestamp) - parseExifDate(b.meta.timestamp));
+            withTime.forEach((c, i) => animateCardTo(c, 100 + i * 230, 300));
+            withoutTime.forEach((c, i) => animateCardTo(c, 100 + i * 230, 550));
+        } else if (lens === "device") {
+            const groups = {};
+            cards.forEach(c => { const key = c.meta.cameraModel || "Unknown Device"; (groups[key] = groups[key] || []).push(c); });
+            let clusterIdx = 0;
+            Object.keys(groups).forEach(key => {
+                const clusterX = 150 + (clusterIdx % 4) * 500;
+                const clusterY = 100 + Math.floor(clusterIdx / 4) * 400;
+                groups[key].forEach((c, i) => {
+                    const angle = (i / groups[key].length) * Math.PI * 2;
+                    animateCardTo(c, clusterX + Math.cos(angle) * 90, clusterY + Math.sin(angle) * 90);
+                });
+                clusterIdx++;
+            });
+        }
+    }
+
+    function parseExifDate(str) {
+        // EXIF format: "YYYY:MM:DD HH:MM:SS"
+        const iso = str.replace(/^(\d{4}):(\d{2}):(\d{2})/, "$1-$2-$3");
+        const t = Date.parse(iso);
+        return isNaN(t) ? 0 : t;
+    }
+
+    document.querySelectorAll(".board-toolbar button").forEach(btn => btn.addEventListener("click", () => applyLens(btn.dataset.lens)));
+
+    // ---- Session export / import ----
+    document.getElementById("exportBoardBtn").addEventListener("click", () => {
+        const payload = {
+            cards: cards.map(c => ({ id: c.id, type: c.type, x: c.freeX, y: c.freeY, meta: c.meta, content: c.content })),
+            links: links.filter(l => l.kind === "manual").map(l => ({ fromId: l.fromId, toId: l.toId })),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "case-board.forensics.json";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Case file exported.");
+    });
+
+    document.getElementById("importBoardBtn").addEventListener("click", () => document.getElementById("boardImportInput").click());
+    document.getElementById("boardImportInput").addEventListener("change", e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = evt => {
+            try {
+                const payload = JSON.parse(evt.target.result);
+                clearBoard();
+                const idMap = {};
+                (payload.cards || []).forEach(saved => {
+                    const card = baseCard(saved.type, saved.x, saved.y);
+                    idMap[saved.id] = card.id;
+                    card.meta = saved.meta || {};
+                    card.content = saved.content || {};
+                    renderCard(card);
+                });
+                (payload.links || []).forEach(l => {
+                    if (idMap[l.fromId] && idMap[l.toId]) links.push({ id: "link" + (nextId++), fromId: idMap[l.fromId], toId: idMap[l.toId], kind: "manual" });
+                });
+                correlateAll();
+                showToast("Case file loaded.");
+            } catch (err) { console.warn("Board import failed:", err); showToast("Couldn't parse that case file."); }
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+    });
+
+    function clearBoard() {
+        cards.forEach(c => c.el && c.el.remove());
+        cards = []; links = [];
+        feed.innerHTML = `<div class="meta-value absent">No correlations found yet</div>`;
+        selectedInfo.innerHTML = `<div class="meta-value absent">No card selected</div>`;
+        refreshEmptyState();
+        drawLinks();
+    }
+
+    document.getElementById("clearBoardBtn").addEventListener("click", () => { if (confirm("Clear the entire board? This can't be undone.")) clearBoard(); });
+
+    refreshEmptyState();
+})();
+</script>
+
 <!-- Mode switcher wiring -->
 <script>
-const modeForensicsBtn = document.getElementById("modeForensicsBtn");
-const modeBatchBtn = document.getElementById("modeBatchBtn");
-const modeForensicsPanel = document.getElementById("mode-forensics");
-const modeBatchPanel = document.getElementById("mode-batch");
+const MODES = {
+    forensics: { btn: document.getElementById("modeForensicsBtn"), panel: document.getElementById("mode-forensics") },
+    batch: { btn: document.getElementById("modeBatchBtn"), panel: document.getElementById("mode-batch") },
+    video: { btn: document.getElementById("modeVideoBtn"), panel: document.getElementById("mode-video") },
+    audio: { btn: document.getElementById("modeAudioBtn"), panel: document.getElementById("mode-audio") },
+    board: { btn: document.getElementById("modeBoardBtn"), panel: document.getElementById("mode-board") },
+};
 
 function setMode(mode) {
-    const toForensics = mode === "forensics";
-    modeForensicsPanel.classList.toggle("hidden", !toForensics);
-    modeBatchPanel.classList.toggle("hidden", toForensics);
-    modeForensicsBtn.classList.toggle("active", toForensics);
-    modeBatchBtn.classList.toggle("active", !toForensics);
-    if (!toForensics) {
+    Object.keys(MODES).forEach(key => {
+        const isActive = key === mode;
+        MODES[key].panel.classList.toggle("hidden", !isActive);
+        MODES[key].btn.classList.toggle("active", isActive);
+    });
+    if (mode === "batch") {
         // Give Leaflet a chance to correct its tile layout if the map was
         // initialized earlier while this panel was hidden (display:none).
         requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
-    } else {
+    } else if (mode === "forensics") {
         requestAnimationFrame(onLidarResize);
     }
 }
-modeForensicsBtn.addEventListener("click", () => setMode("forensics"));
-modeBatchBtn.addEventListener("click", () => setMode("batch"));
+Object.keys(MODES).forEach(key => MODES[key].btn.addEventListener("click", () => setMode(key)));
 </script>
 
 </body>
