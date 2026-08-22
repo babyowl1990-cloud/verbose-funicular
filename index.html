@@ -1136,6 +1136,8 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
                     <div class="dropzone-sub">MP4, WEBM, MOV</div>
                     <input type="file" id="videoFileInput" accept="video/*">
                 </div>
+                <button class="btn btn-outline" id="sendAudioToLabBtn" style="margin-top:0.6rem;" disabled>🎧 Send Audio Track to Audio Lab</button>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Hands the same source file to the audio decoder — success depends on your browser being able to decode this container's audio track directly.</div>
             </div>
             <div class="panel-section">
                 <div class="panel-title">Frame Transport</div>
@@ -1225,6 +1227,28 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
                 <div class="panel-title">Playback</div>
                 <button class="btn btn-primary" id="audioPlayBtn" disabled>▶ Play / Pause</button>
             </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Analysis Engine</div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">FFT size</span></div>
+                    <select id="audioFftSize">
+                        <option value="256">256</option>
+                        <option value="512">512</option>
+                        <option value="1024" selected>1024</option>
+                        <option value="2048">2048</option>
+                        <option value="4096">4096</option>
+                        <option value="8192">8192</option>
+                        <option value="16384">16384</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Spectrogram smoothing</span><span class="range-value" id="val-audioSmoothing">0.6</span></div>
+                    <input type="range" id="audioSmoothing" min="0" max="0.95" step="0.05" value="0.6">
+                </div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Deep scans (noise floor, hashing, phase, ENF) render via an offline audio graph so they don't block the UI on long files.</div>
+            </div>
+
             <div class="panel-section">
                 <div class="panel-title">Noise Floor Isolation</div>
                 <div class="control-group">
@@ -1240,13 +1264,85 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
                 </div>
                 <label class="checkbox-row"><input type="checkbox" id="audioPhaseInvert"> Phase-invert right channel (stereo cancellation)</label>
             </div>
+
             <div class="panel-section">
-                <div class="panel-title">Transient Detection</div>
+                <div class="panel-title">Selection &amp; Export</div>
+                <div style="font-size:0.68rem; color:var(--text-dim); margin-bottom:0.5rem;">Drag on the waveform to mark a region.</div>
+                <div class="meta-list" style="margin-bottom:0.6rem;">
+                    <li class="meta-item" style="list-style:none;"><span class="meta-label">Selection</span><span class="meta-value absent" id="audioSelectionReadout">None</span></li>
+                </div>
+                <label class="checkbox-row"><input type="checkbox" id="audioLoopSelection"> Loop selection during playback</label>
+                <div class="control-group" style="display:flex; gap:0.4rem; margin-top:0.5rem;">
+                    <button class="btn btn-outline" id="audioZoomSelectionBtn" style="flex:1;" disabled>🔍 Zoom In</button>
+                    <button class="btn btn-outline" id="audioZoomResetBtn" style="flex:1;" disabled>↺ Reset</button>
+                </div>
+                <button class="btn btn-outline" id="audioClearSelectionBtn" style="margin-top:0.5rem;" disabled>Clear Selection</button>
+                <button class="btn btn-primary" id="audioExportSelectionBtn" style="margin-top:0.5rem;" disabled>⬇ Export Selection (.wav)</button>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Transient &amp; Clip Detection</div>
                 <div class="control-group">
-                    <div class="control-row"><span class="control-label">Sensitivity</span><span class="range-value" id="val-audioTransientThreshold">0.35</span></div>
+                    <div class="control-row"><span class="control-label">Transient sensitivity</span><span class="range-value" id="val-audioTransientThreshold">0.35</span></div>
                     <input type="range" id="audioTransientThreshold" min="0.05" max="0.9" step="0.01" value="0.35">
                 </div>
-                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Scans the decoded waveform for abrupt amplitude jumps — a real signal for splices/clipping, read alongside the spectrogram, not alone.</div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Scans the decoded waveform for abrupt amplitude jumps, sustained clipping near 0dB, and dead silence — real signals for splices/edits, read alongside the spectrogram, not alone.</div>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Segment Hashing</div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Block duration</span><span class="range-value" id="val-audioHashBlock">1.0s</span></div>
+                    <input type="range" id="audioHashBlock" min="0.25" max="5" step="0.25" value="1">
+                </div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Real SHA-256 per block via the browser's crypto API. Proves the copy you're looking at now matches what was hashed — not a chain of custody for what happened before you opened it.</div>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">ENF Monitor</div>
+                <div class="control-group">
+                    <select id="audioEnfGrid">
+                        <option value="50">50 Hz grid (EU/UK/most regions)</option>
+                        <option value="60">60 Hz grid (North America/parts of Asia)</option>
+                    </select>
+                </div>
+                <div class="ref-note" style="width:auto; margin:0.4rem 0 0;">Simulated: plots the amplitude of a narrow 50/60Hz bandpass filter over time. Real ENF forensic matching needs a reference grid-frequency database this tool doesn't have — treat jumps here as a lead, not proof.</div>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Parametric EQ (Dialogue Enhancement)</div>
+                <label class="checkbox-row" style="margin-bottom:0.5rem;"><input type="checkbox" id="eqBypass" checked> Bypass (A/B compare — unchecked = filtered)</label>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Low shelf @ <span id="val-eqLowFreq">120</span>Hz</span><span class="range-value" id="val-eqLowGain">0dB</span></div>
+                    <input type="range" id="eqLowFreq" min="40" max="500" step="5" value="120">
+                    <input type="range" id="eqLowGain" min="-24" max="24" step="0.5" value="0" style="margin-top:4px;">
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">Mid peak @ <span id="val-eqMidFreq">1500</span>Hz</span><span class="range-value" id="val-eqMidGain">0dB</span></div>
+                    <input type="range" id="eqMidFreq" min="300" max="3400" step="10" value="1500">
+                    <input type="range" id="eqMidGain" min="-24" max="24" step="0.5" value="0" style="margin-top:4px;">
+                    <div class="control-row" style="margin-top:4px;"><span class="control-label">Mid Q</span><span class="range-value" id="val-eqMidQ">1.0</span></div>
+                    <input type="range" id="eqMidQ" min="0.2" max="10" step="0.1" value="1">
+                </div>
+                <div class="control-group">
+                    <div class="control-row"><span class="control-label">High shelf @ <span id="val-eqHighFreq">4000</span>Hz</span><span class="range-value" id="val-eqHighGain">0dB</span></div>
+                    <input type="range" id="eqHighFreq" min="2000" max="8000" step="50" value="4000">
+                    <input type="range" id="eqHighGain" min="-24" max="24" step="0.5" value="0" style="margin-top:4px;">
+                </div>
+                <div class="panel-title" style="margin-top:0.8rem; font-size:0.62rem;">Filter Chain Log</div>
+                <ul class="meta-list" id="eqChainLog" style="max-height:130px; overflow-y:auto;"><li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No adjustments yet</span></li></ul>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Tone-Injection Redaction</div>
+                <div class="ref-note" style="width:auto; margin:0 0 0.5rem;">Uses the current waveform selection as the redaction window. Overlays a 1kHz tone at -12dB — it doesn't mute the original, it masks it.</div>
+                <button class="btn btn-primary" id="exportRedactedBtn" disabled>⬇ Export Redacted Audio (.wav)</button>
+            </div>
+
+            <div class="panel-section">
+                <div class="panel-title">Case Persistence</div>
+                <button class="btn btn-outline" id="pushToBoardBtn" style="margin-bottom:0.5rem;" disabled>🕵️ Push Flags to Case Board</button>
+                <button class="btn btn-outline" id="exportAudioCaseBtn" disabled>⬇ Export Case Notes (.json)</button>
             </div>
         </aside>
 
@@ -1254,15 +1350,34 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
             <div class="tabs">
                 <button class="tab-btn active" data-target="audio-spectrogram">🌈 Spectrogram</button>
                 <button class="tab-btn" data-target="audio-waveform">🔊 Waveform</button>
-                <button class="tab-btn" data-target="audio-transients">⚡ Transients</button>
+                <button class="tab-btn" data-target="audio-transients">⚡ Transients &amp; Clipping</button>
+                <button class="tab-btn" data-target="audio-noisefloor">📉 Noise Floor</button>
+                <button class="tab-btn" data-target="audio-hashlog">#️⃣ Segment Hashes</button>
+                <button class="tab-btn" data-target="audio-phase">🎚 Phase Correlation</button>
+                <button class="tab-btn" data-target="audio-enf">〰️ ENF Monitor</button>
             </div>
             <div class="view-container">
                 <div class="view-pane active empty" data-pane="audio-spectrogram" id="pane-audio-spectrogram">Drop an audio file to begin spectral analysis...</div>
                 <div class="view-pane" data-pane="audio-waveform" id="pane-audio-waveform" style="flex-direction:column;">
-                    <canvas id="audioWaveformCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+                    <canvas id="audioWaveformCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px; cursor:crosshair;"></canvas>
+                    <div class="ref-note" style="width:auto; margin-top:0.5rem;">Cyan fill: peak envelope. Yellow line: RMS (perceived loudness) envelope. Drag to select a region.</div>
                 </div>
                 <div class="view-pane" data-pane="audio-transients" id="pane-audio-transients" style="align-items:stretch; overflow-y:auto; padding:1.2rem;">
                     <ul class="meta-list" id="audioTransientLog"><li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No file analyzed yet</span></li></ul>
+                </div>
+                <div class="view-pane" data-pane="audio-noisefloor" id="pane-audio-noisefloor" style="flex-direction:column;">
+                    <canvas id="audioNoiseFloorCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+                    <div class="ref-note" style="width:auto; margin-top:0.5rem;">Cyan: windowed RMS. Amber: trailing noise-floor estimate. Magenta markers: abrupt floor shifts.</div>
+                </div>
+                <div class="view-pane" data-pane="audio-hashlog" id="pane-audio-hashlog" style="align-items:stretch; overflow-y:auto; padding:1.2rem;">
+                    <ul class="meta-list" id="audioHashLog"><li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No file analyzed yet</span></li></ul>
+                </div>
+                <div class="view-pane" data-pane="audio-phase" id="pane-audio-phase" style="flex-direction:column;">
+                    <canvas id="audioPhaseCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
+                    <div class="ref-note" style="width:auto; margin-top:0.5rem;">L/R correlation per window: +1 identical channels, 0 unrelated, -1 inverted. Sustained runs near 0 or -1 are worth a listen.</div>
+                </div>
+                <div class="view-pane" data-pane="audio-enf" id="pane-audio-enf" style="flex-direction:column;">
+                    <canvas id="audioEnfCanvas" width="900" height="260" style="width:100%; max-width:900px; background:#030109; border:1px solid var(--panel-edge); border-radius:3px;"></canvas>
                 </div>
             </div>
         </main>
@@ -1277,8 +1392,8 @@ input[type="range"] { accent-color: var(--magenta); padding: 0; height: 22px; }
                 </ul>
             </div>
             <div class="panel-section">
-                <div class="panel-title">Transient Flags</div>
-                <div class="flag-list" id="audioFlagList"><div class="meta-value absent">No transients flagged yet</div></div>
+                <div class="panel-title">Anomaly Flags</div>
+                <div class="flag-list" id="audioFlagList"><div class="meta-value absent">No anomalies flagged yet</div></div>
             </div>
         </aside>
     </div>
@@ -4337,10 +4452,12 @@ function analyze(data, file, img) {
     const hashLog = document.getElementById("videoHashLog");
     const telemetry = document.getElementById("videoTelemetry");
     const flagList = document.getElementById("videoFlagList");
+    const sendAudioBtn = document.getElementById("sendAudioToLabBtn");
 
     let frameCanvas = null, frameCtx = null;
     let hasVideo = false, frameIndex = 0;
     let lastThumb = null;
+    let currentVideoFile = null;
     const diffHistory = [];
     const MAX_HISTORY = 180;
 
@@ -4360,6 +4477,8 @@ function analyze(data, file, img) {
 
     function handleVideoFile(file) {
         if (!file) return;
+        currentVideoFile = file;
+        sendAudioBtn.disabled = false;
         video.src = URL.createObjectURL(file);
         video.load();
         hasVideo = false; frameIndex = 0; lastThumb = null; diffHistory.length = 0;
@@ -4367,6 +4486,17 @@ function analyze(data, file, img) {
         flagList.innerHTML = `<div class="meta-value absent">No spikes flagged yet</div>`;
         drawCoherenceChart();
     }
+
+    sendAudioBtn.addEventListener("click", () => {
+        if (!currentVideoFile) return;
+        if (window.AudioForensicsAPI && window.AudioForensicsAPI.loadFile) {
+            window.AudioForensicsAPI.loadFile(currentVideoFile);
+            if (typeof setMode === "function") setMode("audio");
+            showToast("Handed the video's bytes to the Audio Lab — decode success depends on the container's audio codec.");
+        } else {
+            showToast("Audio Lab isn't available to receive the file.");
+        }
+    });
 
     video.addEventListener("loadedmetadata", () => {
         hasVideo = true;
@@ -4541,17 +4671,49 @@ function analyze(data, file, img) {
     const cutoffSlider = document.getElementById("audioCutoff");
     const phaseInvertCheckbox = document.getElementById("audioPhaseInvert");
     const transientThreshold = document.getElementById("audioTransientThreshold");
+    const fftSizeSelect = document.getElementById("audioFftSize");
+    const smoothingSlider = document.getElementById("audioSmoothing");
+    const hashBlockSlider = document.getElementById("audioHashBlock");
+    const enfGridSelect = document.getElementById("audioEnfGrid");
     const spectroPane = document.getElementById("pane-audio-spectrogram");
     const waveformCanvas = document.getElementById("audioWaveformCanvas");
+    const noiseFloorCanvas = document.getElementById("audioNoiseFloorCanvas");
+    const phaseCanvas = document.getElementById("audioPhaseCanvas");
+    const enfCanvas = document.getElementById("audioEnfCanvas");
     const transientLog = document.getElementById("audioTransientLog");
+    const hashLog = document.getElementById("audioHashLog");
     const telemetry = document.getElementById("audioTelemetry");
     const flagList = document.getElementById("audioFlagList");
+    const selectionReadout = document.getElementById("audioSelectionReadout");
+    const loopSelectionCheckbox = document.getElementById("audioLoopSelection");
+    const zoomBtn = document.getElementById("audioZoomSelectionBtn");
+    const zoomResetBtn = document.getElementById("audioZoomResetBtn");
+    const clearSelectionBtn = document.getElementById("audioClearSelectionBtn");
+    const exportSelectionBtn = document.getElementById("audioExportSelectionBtn");
+    const eqBypassCheckbox = document.getElementById("eqBypass");
+    const eqLowFreq = document.getElementById("eqLowFreq"), eqLowGain = document.getElementById("eqLowGain");
+    const eqMidFreq = document.getElementById("eqMidFreq"), eqMidGain = document.getElementById("eqMidGain"), eqMidQ = document.getElementById("eqMidQ");
+    const eqHighFreq = document.getElementById("eqHighFreq"), eqHighGain = document.getElementById("eqHighGain");
+    const eqChainLog = document.getElementById("eqChainLog");
+    const exportRedactedBtn = document.getElementById("exportRedactedBtn");
+    const pushToBoardBtn = document.getElementById("pushToBoardBtn");
+    const exportAudioCaseBtn = document.getElementById("exportAudioCaseBtn");
 
     let audioEl = null, audioCtx = null, sourceNode = null, analyser = null;
+    let audioLoadGeneration = 0; // bumped on every new file load; chunked scans check this so a
+                                  // slow scan from a previous file can't overwrite a newer file's charts
     let lowFilter = null, highFilter = null, splitter = null, invertGain = null, merger = null;
+    let eqLow = null, eqMid = null, eqHigh = null;
+    let lastAnalysisResults = { transients: [], clips: [], silences: [], noiseFloorShifts: [] };
     let spectroCanvas = null, spectroCtx = null;
     let decodedBuffer = null;
     let rafId = null;
+    let currentObjectUrl = null;
+
+    // Selection / zoom state (all in seconds, relative to the full decoded buffer)
+    let selStart = null, selEnd = null;
+    let viewStart = 0, viewEnd = 0; // current waveform view window (for zoom)
+    let isDraggingSelection = false;
 
     dropZone.addEventListener("click", () => fileInput.click());
     dropZone.addEventListener("dragover", e => e.preventDefault());
@@ -4570,28 +4732,57 @@ function analyze(data, file, img) {
         spectroPane.appendChild(spectroCanvas);
     }
 
+    // Yields control back to the browser between chunks of a heavy synchronous
+    // scan, so a long file doesn't freeze the UI thread while it's analyzed.
+    function runChunked(total, chunkSize, work, done, isCancelled) {
+        let i = 0;
+        function step() {
+            if (isCancelled && isCancelled()) return; // a newer file superseded this scan — stop, don't render stale results
+            const end = Math.min(total, i + chunkSize);
+            work(i, end);
+            i = end;
+            if (i < total) setTimeout(step, 0);
+            else done();
+        }
+        step();
+    }
+
     function handleAudioFile(file) {
         if (!file) return;
+        const myGen = ++audioLoadGeneration;
         ensureSpectroCanvas();
         if (audioEl) { audioEl.pause(); }
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
         audioEl = new Audio();
-        audioEl.src = URL.createObjectURL(file);
+        currentObjectUrl = URL.createObjectURL(file);
+        audioEl.src = currentObjectUrl;
         audioEl.crossOrigin = "anonymous";
+        attachLoopListener();
         playBtn.disabled = false;
         playBtn.textContent = "▶ Play / Pause";
+        clearSelection();
+        pushToBoardBtn.disabled = true;
+        exportAudioCaseBtn.disabled = true;
+        lastAnalysisResults = { transients: [], clips: [], silences: [], noiseFloorShifts: [] };
 
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         buildAudioGraph();
 
-        // Decode a full copy separately for offline transient scanning + static waveform
         file.arrayBuffer().then(buf => audioCtx.decodeAudioData(buf.slice(0))).then(buffer => {
+            if (myGen !== audioLoadGeneration) return; // a newer file was loaded while this was decoding
             decodedBuffer = buffer;
+            viewStart = 0; viewEnd = buffer.duration;
             telemetry.innerHTML = `
                 <li class="meta-item"><span class="meta-label">Duration</span><span class="meta-value">${buffer.duration.toFixed(2)}s</span></li>
                 <li class="meta-item"><span class="meta-label">Sample rate</span><span class="meta-value">${buffer.sampleRate} Hz</span></li>
                 <li class="meta-item"><span class="meta-label">Channels</span><span class="meta-value">${buffer.numberOfChannels}</span></li>`;
             drawWaveform(buffer);
-            scanTransients(buffer);
+            flagList.innerHTML = `<div class="meta-value absent">Scanning...</div>`;
+            scanTransientsAndClipping(buffer, myGen);
+            scanNoiseFloor(buffer, myGen);
+            scanPhaseCorrelation(buffer, myGen);
+            scanEnf(buffer, myGen);
+            scanHashSegments(buffer);
             showToast(`Decoded ${file.name}: ${buffer.duration.toFixed(2)}s, ${buffer.sampleRate}Hz`);
         }).catch(err => { console.warn("Audio decode failed:", err); showToast("Could not decode this audio file for offline analysis."); });
     }
@@ -4600,7 +4791,8 @@ function analyze(data, file, img) {
         if (sourceNode) { try { sourceNode.disconnect(); } catch (e) {} }
         sourceNode = audioCtx.createMediaElementSource(audioEl);
         analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
+        analyser.fftSize = parseInt(fftSizeSelect.value, 10);
+        analyser.smoothingTimeConstant = parseFloat(smoothingSlider.value);
 
         lowFilter = audioCtx.createBiquadFilter(); lowFilter.type = "lowpass";
         highFilter = audioCtx.createBiquadFilter(); highFilter.type = "highpass";
@@ -4608,13 +4800,31 @@ function analyze(data, file, img) {
         merger = audioCtx.createChannelMerger(2);
         invertGain = audioCtx.createGain(); invertGain.gain.value = -1;
 
+        eqLow = audioCtx.createBiquadFilter(); eqLow.type = "lowshelf";
+        eqMid = audioCtx.createBiquadFilter(); eqMid.type = "peaking";
+        eqHigh = audioCtx.createBiquadFilter(); eqHigh.type = "highshelf";
+        applyEqParams();
+
         rewireGraph();
     }
 
+    function applyEqParams() {
+        if (!eqLow) return;
+        eqLow.frequency.value = parseFloat(eqLowFreq.value); eqLow.gain.value = parseFloat(eqLowGain.value);
+        eqMid.frequency.value = parseFloat(eqMidFreq.value); eqMid.gain.value = parseFloat(eqMidGain.value); eqMid.Q.value = parseFloat(eqMidQ.value);
+        eqHigh.frequency.value = parseFloat(eqHighFreq.value); eqHigh.gain.value = parseFloat(eqHighGain.value);
+    }
+
     function rewireGraph() {
-        [sourceNode, lowFilter, highFilter, splitter, merger, invertGain, analyser].forEach(n => { try { n.disconnect(); } catch (e) {} });
+        [sourceNode, lowFilter, highFilter, splitter, merger, invertGain, eqLow, eqMid, eqHigh, analyser].forEach(n => { try { n.disconnect(); } catch (e) {} });
 
         let node = sourceNode;
+
+        if (!eqBypassCheckbox.checked) {
+            node.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh);
+            node = eqHigh;
+        }
+
         const filterType = filterTypeSelect.value;
         if (filterType === "lowpass") { lowFilter.frequency.value = parseFloat(cutoffSlider.value); node.connect(lowFilter); node = lowFilter; }
         else if (filterType === "highpass") { highFilter.frequency.value = parseFloat(cutoffSlider.value); node.connect(highFilter); node = highFilter; }
@@ -4638,6 +4848,135 @@ function analyze(data, file, img) {
         if (highFilter) highFilter.frequency.value = parseFloat(e.target.value);
     });
     phaseInvertCheckbox.addEventListener("change", () => { if (sourceNode) rewireGraph(); });
+    fftSizeSelect.addEventListener("change", () => { if (analyser) analyser.fftSize = parseInt(fftSizeSelect.value, 10); });
+    smoothingSlider.addEventListener("input", e => {
+        document.getElementById("val-audioSmoothing").textContent = e.target.value;
+        if (analyser) analyser.smoothingTimeConstant = parseFloat(e.target.value);
+    });
+
+    // ---- Parametric EQ: live updates on drag, audit-log entry on release ----
+    function logEqStage(text) {
+        if (eqChainLog.querySelector(".absent")) eqChainLog.innerHTML = "";
+        const li = document.createElement("li");
+        li.className = "meta-item";
+        li.innerHTML = `<span class="meta-label">Stage ${eqChainLog.children.length + 1}</span><span class="meta-value">${text}</span>`;
+        eqChainLog.insertBefore(li, eqChainLog.firstChild);
+        while (eqChainLog.children.length > 40) eqChainLog.removeChild(eqChainLog.lastChild);
+    }
+
+    function liveUpdateEq() {
+        document.getElementById("val-eqLowFreq").textContent = eqLowFreq.value;
+        document.getElementById("val-eqLowGain").textContent = parseFloat(eqLowGain.value).toFixed(1) + "dB";
+        document.getElementById("val-eqMidFreq").textContent = eqMidFreq.value;
+        document.getElementById("val-eqMidGain").textContent = parseFloat(eqMidGain.value).toFixed(1) + "dB";
+        document.getElementById("val-eqMidQ").textContent = parseFloat(eqMidQ.value).toFixed(1);
+        document.getElementById("val-eqHighFreq").textContent = eqHighFreq.value;
+        document.getElementById("val-eqHighGain").textContent = parseFloat(eqHighGain.value).toFixed(1) + "dB";
+        applyEqParams();
+    }
+    [eqLowFreq, eqLowGain, eqMidFreq, eqMidGain, eqMidQ, eqHighFreq, eqHighGain].forEach(el => {
+        el.addEventListener("input", liveUpdateEq);
+    });
+    eqLowFreq.addEventListener("change", () => logEqStage(`Low Shelf @ ${eqLowFreq.value}Hz: ${parseFloat(eqLowGain.value) >= 0 ? "+" : ""}${eqLowGain.value}dB`));
+    eqLowGain.addEventListener("change", () => logEqStage(`Low Shelf @ ${eqLowFreq.value}Hz: ${parseFloat(eqLowGain.value) >= 0 ? "+" : ""}${eqLowGain.value}dB`));
+    eqMidFreq.addEventListener("change", () => logEqStage(`Mid Peak @ ${eqMidFreq.value}Hz Q${eqMidQ.value}: ${parseFloat(eqMidGain.value) >= 0 ? "+" : ""}${eqMidGain.value}dB`));
+    eqMidGain.addEventListener("change", () => logEqStage(`Mid Peak @ ${eqMidFreq.value}Hz Q${eqMidQ.value}: ${parseFloat(eqMidGain.value) >= 0 ? "+" : ""}${eqMidGain.value}dB`));
+    eqMidQ.addEventListener("change", () => logEqStage(`Mid Peak @ ${eqMidFreq.value}Hz Q${eqMidQ.value}: ${parseFloat(eqMidGain.value) >= 0 ? "+" : ""}${eqMidGain.value}dB`));
+    eqHighFreq.addEventListener("change", () => logEqStage(`High Shelf @ ${eqHighFreq.value}Hz: ${parseFloat(eqHighGain.value) >= 0 ? "+" : ""}${eqHighGain.value}dB`));
+    eqHighGain.addEventListener("change", () => logEqStage(`High Shelf @ ${eqHighFreq.value}Hz: ${parseFloat(eqHighGain.value) >= 0 ? "+" : ""}${eqHighGain.value}dB`));
+    eqBypassCheckbox.addEventListener("change", () => {
+        logEqStage(eqBypassCheckbox.checked ? "Bypass: ON (raw signal)" : "Bypass: OFF (filtered signal)");
+        if (sourceNode) rewireGraph();
+    });
+
+    // ---- Section 8: Tone-injection redaction (1kHz tone overlay over the current selection) ----
+    exportRedactedBtn.addEventListener("click", async () => {
+        if (!decodedBuffer || selStart == null || selEnd == null) return;
+        try {
+            const offlineCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(
+                decodedBuffer.numberOfChannels, decodedBuffer.length, decodedBuffer.sampleRate
+            );
+            const src = offlineCtx.createBufferSource();
+            src.buffer = decodedBuffer;
+            const dry = offlineCtx.createGain(); dry.gain.value = 1;
+            src.connect(dry); dry.connect(offlineCtx.destination);
+
+            const osc = offlineCtx.createOscillator();
+            osc.type = "sine"; osc.frequency.value = 1000;
+            const toneGain = offlineCtx.createGain();
+            const linearGain = Math.pow(10, -12 / 20); // -12dB calibrated amplitude
+            toneGain.gain.setValueAtTime(0, 0);
+            toneGain.gain.setValueAtTime(0, selStart);
+            toneGain.gain.linearRampToValueAtTime(linearGain, selStart + 0.01);
+            toneGain.gain.setValueAtTime(linearGain, Math.max(selStart + 0.01, selEnd - 0.01));
+            toneGain.gain.linearRampToValueAtTime(0, selEnd);
+            osc.connect(toneGain); toneGain.connect(offlineCtx.destination);
+            osc.start(0); osc.stop(decodedBuffer.duration);
+            src.start(0);
+
+            const rendered = await offlineCtx.startRendering();
+            const wavBuf = encodeWavPCM16(rendered, 0, rendered.length);
+            const blob = new Blob([wavBuf], { type: "audio/wav" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = `redacted_${selStart.toFixed(2)}s-${selEnd.toFixed(2)}s.wav`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Redacted audio exported — tone overlaid, original not muted.");
+        } catch (err) {
+            console.warn("Redaction render failed:", err);
+            showToast("Couldn't render the redacted audio in this browser.");
+        }
+    });
+
+    // ---- Section 6: Case Board sync + case-notes export ----
+    pushToBoardBtn.addEventListener("click", () => {
+        if (!decodedBuffer) return;
+        if (!window.CaseBoardAPI) { showToast("Case Board isn't available."); return; }
+        const waveform = [];
+        const data = decodedBuffer.getChannelData(0);
+        const points = 60, step = Math.floor(data.length / points) || 1;
+        for (let i = 0; i < points; i++) {
+            let max = 0;
+            for (let j = 0; j < step; j++) { const s = Math.abs(data[i*step+j] || 0); if (s > max) max = s; }
+            waveform.push(max);
+        }
+        window.CaseBoardAPI.addAudioProfileCard({ duration: decodedBuffer.duration, waveform });
+        const flagCount = lastAnalysisResults.transients.length + lastAnalysisResults.clips.length + lastAnalysisResults.noiseFloorShifts.length;
+        if (flagCount > 0) {
+            const summary = [
+                lastAnalysisResults.transients.length ? `${lastAnalysisResults.transients.length} transient(s)` : null,
+                lastAnalysisResults.clips.length ? `${lastAnalysisResults.clips.length} clipping run(s)` : null,
+                lastAnalysisResults.noiseFloorShifts.length ? `${lastAnalysisResults.noiseFloorShifts.length} noise-floor shift(s)` : null,
+            ].filter(Boolean).join(", ");
+            window.CaseBoardAPI.addNoteCard(`Audio anomaly summary: ${summary}`);
+        }
+        showToast("Pushed audio profile to the Case Board.");
+    });
+
+    exportAudioCaseBtn.addEventListener("click", () => {
+        if (!decodedBuffer) return;
+        const payload = {
+            duration: decodedBuffer.duration,
+            sampleRate: decodedBuffer.sampleRate,
+            channels: decodedBuffer.numberOfChannels,
+            selection: (selStart != null && selEnd != null) ? { start: selStart, end: selEnd } : null,
+            transients: lastAnalysisResults.transients,
+            clippingRuns: lastAnalysisResults.clips,
+            silences: lastAnalysisResults.silences,
+            noiseFloorShifts: lastAnalysisResults.noiseFloorShifts,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "audio-case-notes.json";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Case notes exported.");
+    });
+
+    // Expose a hook so other modes (Video Forensics) can hand a File over for decoding
+    window.AudioForensicsAPI = { loadFile: handleAudioFile };
 
     playBtn.addEventListener("click", () => {
         if (!audioEl) return;
@@ -4645,6 +4984,16 @@ function analyze(data, file, img) {
         if (audioEl.paused) { audioEl.play(); playBtn.textContent = "⏸ Playing…"; drawSpectrogram(); }
         else { audioEl.pause(); playBtn.textContent = "▶ Play / Pause"; if (rafId) cancelAnimationFrame(rafId); }
     });
+
+    // Loop-selection playback: snap back to the selection start once we cross its end.
+    // Attached fresh per file since handleAudioFile() creates a brand-new <audio> element each time.
+    function attachLoopListener() {
+        audioEl.addEventListener("timeupdate", () => {
+            if (loopSelectionCheckbox.checked && selStart != null && selEnd != null && audioEl.currentTime >= selEnd) {
+                audioEl.currentTime = selStart;
+            }
+        });
+    }
 
     function drawSpectrogram() {
         if (!analyser) return;
@@ -4654,13 +5003,12 @@ function analyze(data, file, img) {
         function tick() {
             if (!audioEl || audioEl.paused) { rafId = null; return; }
             analyser.getByteFrequencyData(dataArray);
-            // Scroll the spectrogram left by one column, draw the new column on the right
             const imgData = spectroCtx.getImageData(1, 0, spectroCanvas.width - 1, spectroCanvas.height);
             spectroCtx.putImageData(imgData, 0, 0);
             for (let y = 0; y < spectroCanvas.height; y++) {
-                const bin = Math.floor((1 - y / spectroCanvas.height) * bufferLength);
+                const bin = Math.min(bufferLength - 1, Math.floor((1 - y / spectroCanvas.height) * bufferLength));
                 const val = dataArray[bin] || 0;
-                const hue = 200 - (val / 255) * 200; // cyan (low) -> magenta/red (high energy)
+                const hue = 200 - (val / 255) * 200;
                 spectroCtx.fillStyle = `hsl(${hue}, 90%, ${20 + (val/255)*40}%)`;
                 spectroCtx.fillRect(spectroCanvas.width - 1, y, 1, 1);
             }
@@ -4669,52 +5017,477 @@ function analyze(data, file, img) {
         tick();
     }
 
+    // ---- Waveform: peak envelope (fill) + RMS envelope (line), selectable/zoomable ----
     function drawWaveform(buffer) {
         const wctx = waveformCanvas.getContext("2d");
         const w = waveformCanvas.width, h = waveformCanvas.height;
         wctx.fillStyle = "#030109"; wctx.fillRect(0, 0, w, h);
         const data = buffer.getChannelData(0);
-        const step = Math.ceil(data.length / w);
-        wctx.strokeStyle = "#05e6f0"; wctx.beginPath();
+        const startSample = Math.floor(viewStart * buffer.sampleRate);
+        const endSample = Math.floor(viewEnd * buffer.sampleRate);
+        const span = Math.max(1, endSample - startSample);
+        const step = Math.max(1, Math.ceil(span / w));
+
+        wctx.fillStyle = "rgba(5,230,240,0.35)";
+        wctx.beginPath();
         for (let x = 0; x < w; x++) {
             let min = 1, max = -1;
+            const base = startSample + x * step;
             for (let i = 0; i < step; i++) {
-                const sample = data[x * step + i];
-                if (sample !== undefined) { if (sample < min) min = sample; if (sample > max) max = sample; }
+                const s = data[base + i];
+                if (s !== undefined) { if (s < min) min = s; if (s > max) max = s; }
             }
             wctx.moveTo(x, (1 + min) * h / 2);
             wctx.lineTo(x, (1 + max) * h / 2);
         }
+        wctx.strokeStyle = "rgba(5,230,240,0.7)"; wctx.stroke();
+
+        wctx.strokeStyle = "#f9f002"; wctx.beginPath();
+        for (let x = 0; x < w; x++) {
+            let sumSq = 0, count = 0;
+            const base = startSample + x * step;
+            for (let i = 0; i < step; i++) {
+                const s = data[base + i];
+                if (s !== undefined) { sumSq += s * s; count++; }
+            }
+            const rms = count ? Math.sqrt(sumSq / count) : 0;
+            const y = h / 2 - rms * h / 2;
+            if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+        }
         wctx.stroke();
+
+        drawSelectionOverlay();
     }
 
-    function scanTransients(buffer) {
+    function drawSelectionOverlay() {
+        const wctx = waveformCanvas.getContext("2d");
+        const w = waveformCanvas.width, h = waveformCanvas.height;
+        if (selStart == null || selEnd == null) return;
+        const span = viewEnd - viewStart || 1;
+        const x1 = ((selStart - viewStart) / span) * w;
+        const x2 = ((selEnd - viewStart) / span) * w;
+        wctx.fillStyle = "rgba(255,42,143,0.15)";
+        wctx.fillRect(Math.min(x1, x2), 0, Math.abs(x2 - x1), h);
+        wctx.strokeStyle = "rgba(255,42,143,0.7)";
+        wctx.beginPath(); wctx.moveTo(x1, 0); wctx.lineTo(x1, h); wctx.moveTo(x2, 0); wctx.lineTo(x2, h); wctx.stroke();
+    }
+
+    function pixelToTime(px) {
+        const rect = waveformCanvas.getBoundingClientRect();
+        const frac = px / rect.width;
+        return viewStart + frac * (viewEnd - viewStart);
+    }
+
+    waveformCanvas.addEventListener("pointerdown", e => {
+        if (!decodedBuffer) return;
+        isDraggingSelection = true;
+        const rect = waveformCanvas.getBoundingClientRect();
+        const t = pixelToTime(e.clientX - rect.left);
+        selStart = t; selEnd = t;
+        updateSelectionUi();
+    });
+    window.addEventListener("pointermove", e => {
+        if (!isDraggingSelection || !decodedBuffer) return;
+        const rect = waveformCanvas.getBoundingClientRect();
+        selEnd = Math.max(viewStart, Math.min(viewEnd, pixelToTime(e.clientX - rect.left)));
+        drawWaveform(decodedBuffer);
+    });
+    window.addEventListener("pointerup", () => {
+        if (!isDraggingSelection) return;
+        isDraggingSelection = false;
+        if (selStart != null && selEnd != null && selStart > selEnd) { const t = selStart; selStart = selEnd; selEnd = t; }
+        if (selStart != null && Math.abs(selEnd - selStart) < 0.01) { selStart = null; selEnd = null; }
+        updateSelectionUi();
+        if (decodedBuffer) drawWaveform(decodedBuffer);
+    });
+
+    function updateSelectionUi() {
+        const has = selStart != null && selEnd != null;
+        selectionReadout.textContent = has ? `${selStart.toFixed(3)}s → ${selEnd.toFixed(3)}s (${(selEnd - selStart).toFixed(3)}s)` : "None";
+        selectionReadout.classList.toggle("absent", !has);
+        zoomBtn.disabled = !has;
+        clearSelectionBtn.disabled = !has;
+        exportSelectionBtn.disabled = !has;
+        exportRedactedBtn.disabled = !has;
+    }
+
+    zoomBtn.addEventListener("click", () => {
+        if (selStart == null || selEnd == null) return;
+        viewStart = selStart; viewEnd = selEnd;
+        zoomResetBtn.disabled = false;
+        drawWaveform(decodedBuffer);
+    });
+    zoomResetBtn.addEventListener("click", () => {
+        if (!decodedBuffer) return;
+        viewStart = 0; viewEnd = decodedBuffer.duration;
+        zoomResetBtn.disabled = true;
+        drawWaveform(decodedBuffer);
+    });
+    clearSelectionBtn.addEventListener("click", clearSelection);
+    function clearSelection() {
+        selStart = null; selEnd = null;
+        updateSelectionUi();
+        if (decodedBuffer) drawWaveform(decodedBuffer);
+    }
+
+    // ---- Export selection as a real 16-bit PCM WAV file ----
+    function encodeWavPCM16(buffer, startSample, endSample) {
+        const numChannels = buffer.numberOfChannels;
+        const sampleRate = buffer.sampleRate;
+        const numFrames = Math.max(0, endSample - startSample);
+        const blockAlign = numChannels * 2;
+        const dataSize = numFrames * blockAlign;
+        const out = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(out);
+        function writeStr(offset, str) { for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i)); }
+        writeStr(0, "RIFF"); view.setUint32(4, 36 + dataSize, true); writeStr(8, "WAVE");
+        writeStr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, numChannels, true);
+        view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * blockAlign, true);
+        view.setUint16(32, blockAlign, true); view.setUint16(34, 16, true);
+        writeStr(36, "data"); view.setUint32(40, dataSize, true);
+
+        const channelData = [];
+        for (let c = 0; c < numChannels; c++) channelData.push(buffer.getChannelData(c));
+        let offset = 44;
+        for (let i = startSample; i < endSample; i++) {
+            for (let c = 0; c < numChannels; c++) {
+                const s = Math.max(-1, Math.min(1, channelData[c][i] || 0));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                offset += 2;
+            }
+        }
+        return out;
+    }
+
+    exportSelectionBtn.addEventListener("click", () => {
+        if (!decodedBuffer || selStart == null || selEnd == null) return;
+        const startSample = Math.floor(selStart * decodedBuffer.sampleRate);
+        const endSample = Math.floor(selEnd * decodedBuffer.sampleRate);
+        const wavBuf = encodeWavPCM16(decodedBuffer, startSample, endSample);
+        const blob = new Blob([wavBuf], { type: "audio/wav" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = `selection_${selStart.toFixed(2)}s-${selEnd.toFixed(2)}s.wav`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Selection exported as WAV.");
+    });
+
+    // ---- Transient, clipping, and silence detection (chunked so it can't freeze the UI) ----
+    function scanTransientsAndClipping(buffer, myGen) {
         const data = buffer.getChannelData(0);
         const threshold = parseFloat(transientThreshold.value);
-        const windowSize = Math.floor(buffer.sampleRate * 0.01); // ~10ms windows
-        const found = [];
+        const windowSize = Math.max(1, Math.floor(buffer.sampleRate * 0.01)); // ~10ms windows
+        const totalWindows = Math.ceil(data.length / windowSize);
+        const transients = [], clips = [], silences = [];
         let prevRms = 0;
-        for (let i = 0; i < data.length; i += windowSize) {
-            let sum = 0, count = 0;
-            for (let j = i; j < Math.min(i + windowSize, data.length); j++) { sum += data[j] * data[j]; count++; }
-            const rms = Math.sqrt(sum / count);
-            if (rms - prevRms > threshold) found.push({ time: i / buffer.sampleRate, jump: (rms - prevRms) });
-            prevRms = rms;
-        }
+        let silenceRun = 0, silenceStart = null;
+        const SILENCE_EPS = 0.0015;
+        const CLIP_EPS = 0.001; // within this of full-scale counts as clipped
+        const MIN_SILENCE_S = 0.3;
 
-        transientLog.innerHTML = found.length
-            ? found.map(f => `<li class="meta-item"><span class="meta-label">t = ${f.time.toFixed(3)}s</span><span class="meta-value flag">Δ RMS ${f.jump.toFixed(3)}</span></li>`).join("")
-            : `<li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No transients above threshold</span></li>`;
+        runChunked(totalWindows, 400, (from, to) => {
+            for (let w = from; w < to; w++) {
+                const i0 = w * windowSize, i1 = Math.min(i0 + windowSize, data.length);
+                let sum = 0, count = 0, clipCount = 0, silentCount = 0;
+                for (let j = i0; j < i1; j++) {
+                    const s = data[j];
+                    sum += s * s; count++;
+                    if (Math.abs(s) >= 1 - CLIP_EPS) clipCount++;
+                    if (Math.abs(s) < SILENCE_EPS) silentCount++;
+                }
+                const rms = count ? Math.sqrt(sum / count) : 0;
+                const t = i0 / buffer.sampleRate;
 
-        flagList.innerHTML = found.length
-            ? found.slice(0, 30).map(f => `<div class="meta-value flag" style="text-align:left; margin-bottom:0.3rem;">⚡ t=${f.time.toFixed(3)}s — abrupt amplitude jump (Δ${f.jump.toFixed(3)})</div>`).join("")
-            : `<div class="meta-value absent">No transients flagged yet</div>`;
+                if (rms - prevRms > threshold) transients.push({ time: t, jump: rms - prevRms });
+                prevRms = rms;
+
+                if (count && clipCount / count > 0.5) clips.push({ time: t });
+
+                if (count && silentCount / count > 0.9) {
+                    if (silenceStart === null) silenceStart = t;
+                    silenceRun++;
+                } else if (silenceStart !== null) {
+                    const dur = t - silenceStart;
+                    if (dur >= MIN_SILENCE_S) silences.push({ time: silenceStart, duration: dur });
+                    silenceStart = null; silenceRun = 0;
+                }
+            }
+        }, () => {
+            if (silenceStart !== null) {
+                const dur = buffer.duration - silenceStart;
+                if (dur >= MIN_SILENCE_S) silences.push({ time: silenceStart, duration: dur });
+            }
+            renderTransientResults(transients, clips, silences);
+        }, () => myGen !== audioLoadGeneration);
+    }
+
+    function mergeRuns(items, gapS) {
+        // Collapse consecutive clip-window hits into single runs so a long clipped
+        // passage doesn't spam the log with one entry per 10ms window.
+        const merged = [];
+        items.forEach(it => {
+            const last = merged[merged.length - 1];
+            if (last && it.time - last.end <= gapS) { last.end = it.time; }
+            else merged.push({ start: it.time, end: it.time });
+        });
+        return merged;
+    }
+
+    function renderTransientResults(transients, clips, silences) {
+        const clipRuns = mergeRuns(clips, 0.03);
+        lastAnalysisResults.transients = transients;
+        lastAnalysisResults.clips = clipRuns;
+        lastAnalysisResults.silences = silences;
+        pushToBoardBtn.disabled = false;
+        exportAudioCaseBtn.disabled = false;
+        const rows = [];
+        transients.forEach(t => rows.push({ t: t.time, html: `<span class="meta-label">t = ${t.time.toFixed(3)}s</span><span class="meta-value flag">⚡ Transient Δ${t.jump.toFixed(3)}</span>` }));
+        clipRuns.forEach(c => rows.push({ t: c.start, html: `<span class="meta-label">t = ${c.start.toFixed(3)}–${c.end.toFixed(3)}s</span><span class="meta-value flag">🔴 Clipping run</span>` }));
+        silences.forEach(s => rows.push({ t: s.time, html: `<span class="meta-label">t = ${s.time.toFixed(3)}s</span><span class="meta-value" style="color:var(--text-dim);">⬛ Silence (${s.duration.toFixed(2)}s)</span>` }));
+        rows.sort((a, b) => a.t - b.t);
+
+        transientLog.innerHTML = rows.length
+            ? rows.map(r => `<li class="meta-item">${r.html}</li>`).join("")
+            : `<li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">No transients, clipping, or silence flagged</span></li>`;
+
+        const flagRows = [];
+        transients.slice(0, 20).forEach(t => flagRows.push(`<div class="meta-value flag" style="text-align:left; margin-bottom:0.3rem;">⚡ t=${t.time.toFixed(3)}s — amplitude jump (Δ${t.jump.toFixed(3)})</div>`));
+        clipRuns.slice(0, 20).forEach(c => flagRows.push(`<div class="meta-value flag" style="text-align:left; margin-bottom:0.3rem;">🔴 Clipping ${c.start.toFixed(3)}–${c.end.toFixed(3)}s</div>`));
+        silences.slice(0, 10).forEach(s => flagRows.push(`<div class="meta-value" style="text-align:left; margin-bottom:0.3rem; color:var(--text-dim);">⬛ Silence at ${s.time.toFixed(3)}s (${s.duration.toFixed(2)}s)</div>`));
+        flagList.innerHTML = flagRows.length ? flagRows.join("") : `<div class="meta-value absent">No anomalies flagged yet</div>`;
     }
 
     transientThreshold.addEventListener("input", e => {
         document.getElementById("val-audioTransientThreshold").textContent = e.target.value;
-        if (decodedBuffer) scanTransients(decodedBuffer);
+        if (decodedBuffer) scanTransientsAndClipping(decodedBuffer, audioLoadGeneration);
     });
+
+    // ---- Noise floor profiling ----
+    function scanNoiseFloor(buffer, myGen) {
+        const data = buffer.getChannelData(0);
+        const windowSize = Math.max(1, Math.floor(buffer.sampleRate * 0.1)); // 100ms windows
+        const totalWindows = Math.ceil(data.length / windowSize);
+        const rmsSeries = [];
+
+        runChunked(totalWindows, 200, (from, to) => {
+            for (let w = from; w < to; w++) {
+                const i0 = w * windowSize, i1 = Math.min(i0 + windowSize, data.length);
+                let sum = 0, count = 0;
+                for (let j = i0; j < i1; j++) { sum += data[j] * data[j]; count++; }
+                rmsSeries.push(count ? Math.sqrt(sum / count) : 0);
+            }
+        }, () => {
+            // Trailing-window low percentile as a rough noise-floor estimate
+            const FLOOR_WINDOW = 20; // ~2s of trailing 100ms windows
+            const floorSeries = rmsSeries.map((_, i) => {
+                const start = Math.max(0, i - FLOOR_WINDOW);
+                const slice = rmsSeries.slice(start, i + 1).slice().sort((a, b) => a - b);
+                return slice[Math.floor(slice.length * 0.1)] || 0;
+            });
+            const shifts = [];
+            for (let i = 1; i < floorSeries.length; i++) {
+                const delta = Math.abs(floorSeries[i] - floorSeries[i - 1]);
+                if (delta > 0.02) shifts.push({ time: i * 0.1, delta });
+            }
+            drawNoiseFloorChart(rmsSeries, floorSeries, shifts, windowSize / buffer.sampleRate);
+        }, () => myGen !== audioLoadGeneration);
+    }
+
+    function drawNoiseFloorChart(rms, floor, shifts, windowDuration) {
+        lastAnalysisResults.noiseFloorShifts = shifts;
+        const ctxN = noiseFloorCanvas.getContext("2d");
+        const w = noiseFloorCanvas.width, h = noiseFloorCanvas.height;
+        ctxN.fillStyle = "#030109"; ctxN.fillRect(0, 0, w, h);
+        const maxVal = Math.max(...rms, 0.05);
+
+        function plot(series, color, lineWidth) {
+            ctxN.strokeStyle = color; ctxN.lineWidth = lineWidth; ctxN.beginPath();
+            series.forEach((v, i) => {
+                const x = (i / series.length) * w;
+                const y = h - (v / maxVal) * (h - 10);
+                if (i === 0) ctxN.moveTo(x, y); else ctxN.lineTo(x, y);
+            });
+            ctxN.stroke(); ctxN.lineWidth = 1;
+        }
+        plot(rms, "rgba(5,230,240,0.55)", 1);
+        plot(floor, "#f9f002", 2);
+
+        shifts.forEach(s => {
+            const x = (s.time / (rms.length * windowDuration)) * w;
+            ctxN.strokeStyle = "#ff2a8f"; ctxN.beginPath(); ctxN.moveTo(x, 0); ctxN.lineTo(x, h); ctxN.stroke();
+        });
+
+        if (shifts.length) {
+            if (flagList.querySelector(".absent")) flagList.innerHTML = "";
+            shifts.slice(0, 15).forEach(s => {
+                const div = document.createElement("div");
+                div.className = "meta-value flag";
+                div.style.textAlign = "left"; div.style.marginBottom = "0.3rem";
+                div.textContent = `📉 t=${s.time.toFixed(2)}s — noise floor shift (Δ${s.delta.toFixed(3)})`;
+                flagList.appendChild(div);
+            });
+        }
+    }
+
+    // ---- Segment hashing: real SHA-256 via the browser's crypto API ----
+    function pcm16BytesFor(buffer, startSample, endSample) {
+        const numChannels = buffer.numberOfChannels;
+        const bytes = new Uint8Array((endSample - startSample) * numChannels * 2);
+        const view = new DataView(bytes.buffer);
+        const channelData = [];
+        for (let c = 0; c < numChannels; c++) channelData.push(buffer.getChannelData(c));
+        let offset = 0;
+        for (let i = startSample; i < endSample; i++) {
+            for (let c = 0; c < numChannels; c++) {
+                const s = Math.max(-1, Math.min(1, channelData[c][i] || 0));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                offset += 2;
+            }
+        }
+        return bytes;
+    }
+
+    async function scanHashSegments(buffer) {
+        if (!window.crypto || !window.crypto.subtle) {
+            hashLog.innerHTML = `<li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">crypto.subtle unavailable in this context</span></li>`;
+            return;
+        }
+        const blockSeconds = parseFloat(hashBlockSlider.value);
+        const blockSamples = Math.max(1, Math.floor(blockSeconds * buffer.sampleRate));
+        const totalBlocks = Math.ceil(buffer.length / blockSamples);
+        const rows = [];
+        const thisRunToken = (scanHashSegments._token = (scanHashSegments._token || 0) + 1);
+
+        for (let b = 0; b < totalBlocks; b++) {
+            if (scanHashSegments._token !== thisRunToken) return; // a newer scan superseded this one
+            const start = b * blockSamples, end = Math.min(buffer.length, start + blockSamples);
+            const bytes = pcm16BytesFor(buffer, start, end);
+            const digest = await crypto.subtle.digest("SHA-256", bytes);
+            const hex = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+            rows.push({ t: start / buffer.sampleRate, hex: hex.slice(0, 16) + "…" });
+            if (b % 20 === 0 || b === totalBlocks - 1) renderHashLog(rows, totalBlocks);
+        }
+        renderHashLog(rows, totalBlocks);
+    }
+
+    function renderHashLog(rows, total) {
+        hashLog.innerHTML = rows.slice().reverse().map(r =>
+            `<li class="meta-item"><span class="meta-label">t = ${r.t.toFixed(2)}s</span><span class="meta-value">${r.hex}</span></li>`
+        ).join("") + (rows.length < total ? `<li class="meta-item"><span class="meta-label">Status</span><span class="meta-value absent">Hashing… ${rows.length}/${total} blocks</span></li>` : "");
+    }
+
+    hashBlockSlider.addEventListener("input", e => {
+        document.getElementById("val-audioHashBlock").textContent = e.target.value + "s";
+    });
+    hashBlockSlider.addEventListener("change", () => { if (decodedBuffer) scanHashSegments(decodedBuffer); });
+
+    // ---- Channel phase correlation (stereo only) ----
+    function scanPhaseCorrelation(buffer, myGen) {
+        const ctxP = phaseCanvas.getContext("2d");
+        const w = phaseCanvas.width, h = phaseCanvas.height;
+        ctxP.fillStyle = "#030109"; ctxP.fillRect(0, 0, w, h);
+        if (buffer.numberOfChannels < 2) {
+            ctxP.fillStyle = "rgba(255,255,255,0.35)"; ctxP.font = "12px monospace";
+            ctxP.fillText("Mono source — no L/R phase relationship to plot.", 16, h / 2);
+            return;
+        }
+        const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
+        const windowSize = Math.max(1, Math.floor(buffer.sampleRate * 0.05));
+        const totalWindows = Math.ceil(L.length / windowSize);
+        const series = [];
+
+        runChunked(totalWindows, 300, (from, to) => {
+            for (let wI = from; wI < to; wI++) {
+                const i0 = wI * windowSize, i1 = Math.min(i0 + windowSize, L.length);
+                let sumL = 0, sumR = 0, sumLR = 0;
+                for (let j = i0; j < i1; j++) { sumL += L[j]*L[j]; sumR += R[j]*R[j]; sumLR += L[j]*R[j]; }
+                const denom = Math.sqrt(sumL) * Math.sqrt(sumR);
+                series.push(denom > 1e-6 ? sumLR / denom : 0);
+            }
+        }, () => {
+            ctxP.strokeStyle = "rgba(157,78,221,0.4)"; ctxP.beginPath();
+            ctxP.moveTo(0, h / 2); ctxP.lineTo(w, h / 2); ctxP.stroke();
+            ctxP.strokeStyle = "#05e6f0"; ctxP.beginPath();
+            series.forEach((v, i) => {
+                const x = (i / series.length) * w;
+                const y = h / 2 - v * (h / 2 - 6);
+                if (i === 0) ctxP.moveTo(x, y); else ctxP.lineTo(x, y);
+            });
+            ctxP.stroke();
+        }, () => myGen !== audioLoadGeneration);
+    }
+
+    // ---- Simulated ENF continuity monitor: OfflineAudioContext + narrow bandpass ----
+    async function scanEnf(buffer, myGen) {
+        const ctxE = enfCanvas.getContext("2d");
+        const w = enfCanvas.width, h = enfCanvas.height;
+        ctxE.fillStyle = "#030109"; ctxE.fillRect(0, 0, w, h);
+        ctxE.fillStyle = "rgba(255,255,255,0.3)"; ctxE.font = "11px monospace";
+        ctxE.fillText("Rendering narrowband filter offline...", 14, 20);
+
+        try {
+            const gridFreq = parseFloat(enfGridSelect.value);
+            const offlineCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, buffer.length, buffer.sampleRate);
+            const src = offlineCtx.createBufferSource();
+            src.buffer = buffer;
+            const bandpass = offlineCtx.createBiquadFilter();
+            bandpass.type = "bandpass";
+            bandpass.frequency.value = gridFreq;
+            bandpass.Q.value = 30;
+            src.connect(bandpass);
+            bandpass.connect(offlineCtx.destination);
+            src.start(0);
+            const rendered = await offlineCtx.startRendering();
+            if (myGen !== audioLoadGeneration) return; // a newer file was loaded while this rendered
+            const data = rendered.getChannelData(0);
+
+            const windowSize = Math.max(1, Math.floor(buffer.sampleRate * 0.1));
+            const totalWindows = Math.ceil(data.length / windowSize);
+            const envelope = [];
+            for (let wI = 0; wI < totalWindows; wI++) {
+                const i0 = wI * windowSize, i1 = Math.min(i0 + windowSize, data.length);
+                let sum = 0, count = 0;
+                for (let j = i0; j < i1; j++) { sum += data[j] * data[j]; count++; }
+                envelope.push(count ? Math.sqrt(sum / count) : 0);
+            }
+            drawEnfChart(envelope, gridFreq);
+        } catch (err) {
+            console.warn("ENF offline render failed:", err);
+            ctxE.fillStyle = "#030109"; ctxE.fillRect(0, 0, w, h);
+            ctxE.fillStyle = "rgba(255,42,143,0.6)"; ctxE.font = "11px monospace";
+            ctxE.fillText("ENF render failed in this browser — OfflineAudioContext may be unsupported here.", 14, 20);
+        }
+    }
+
+    function drawEnfChart(envelope, gridFreq) {
+        const ctxE = enfCanvas.getContext("2d");
+        const w = enfCanvas.width, h = enfCanvas.height;
+        ctxE.fillStyle = "#030109"; ctxE.fillRect(0, 0, w, h);
+        const maxVal = Math.max(...envelope, 1e-6);
+
+        ctxE.strokeStyle = "#39ff14"; ctxE.beginPath();
+        envelope.forEach((v, i) => {
+            const x = (i / envelope.length) * w;
+            const y = h - (v / maxVal) * (h - 24);
+            if (i === 0) ctxE.moveTo(x, y); else ctxE.lineTo(x, y);
+        });
+        ctxE.stroke();
+
+        ctxE.fillStyle = "rgba(255,255,255,0.4)"; ctxE.font = "11px monospace";
+        ctxE.fillText(`${gridFreq} Hz bandpass amplitude envelope (simulated ENF)`, 12, 16);
+
+        let flagged = 0;
+        for (let i = 1; i < envelope.length && flagged < 10; i++) {
+            if (Math.abs(envelope[i] - envelope[i-1]) > maxVal * 0.5) {
+                const x = (i / envelope.length) * w;
+                ctxE.strokeStyle = "#ff2a8f"; ctxE.beginPath(); ctxE.moveTo(x, 0); ctxE.lineTo(x, h); ctxE.stroke();
+                flagged++;
+            }
+        }
+    }
+
+    enfGridSelect.addEventListener("change", () => { if (decodedBuffer) scanEnf(decodedBuffer, audioLoadGeneration); });
 
     document.querySelectorAll("#mode-audio .tab-btn").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -4724,6 +5497,7 @@ function analyze(data, file, img) {
             document.getElementById("pane-" + btn.dataset.target).classList.add("active");
         });
     });
+
 })();
 </script>
 
@@ -5197,6 +5971,24 @@ function analyze(data, file, img) {
     }
 
     document.getElementById("clearBoardBtn").addEventListener("click", () => { if (confirm("Clear the entire board? This can't be undone.")) clearBoard(); });
+
+    // ---- Public API: lets other modes (e.g. Audio Forensics) push evidence onto the board ----
+    window.CaseBoardAPI = {
+        addAudioProfileCard(data) {
+            const card = baseCard("audio", 80 + Math.random() * 220, 80 + Math.random() * 160);
+            card.content.duration = data.duration || null;
+            card.content.waveform = data.waveform || null;
+            card.meta.timestamp = data.timestamp || null;
+            renderCard(card);
+            return card.id;
+        },
+        addNoteCard(text, x, y) {
+            const card = baseCard("note", x != null ? x : 80 + Math.random() * 220, y != null ? y : 80 + Math.random() * 160);
+            card.content.text = text;
+            renderCard(card);
+            return card.id;
+        },
+    };
 
     refreshEmptyState();
 })();
